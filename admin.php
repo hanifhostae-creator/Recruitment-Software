@@ -63,6 +63,33 @@ if (is_post()) {
             }
             redirect('admin.php?t=owner');
         }
+        if (in_array(p('do'), ['password', 'active', 'delete'], true)) {
+            $id = (int)p('uid'); $u = row('SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND r.is_super=1', [$id]);
+            if (!$u || $id === (int)me()['id']) { flash($id === (int)me()['id'] ? 'To change your own account use Change password in your user menu.' : 'Choose a Super Admin.', 'bad'); redirect('admin.php?t=owner'); }
+            $isFull = empty($u['view_mods']);
+            if (p('do') === 'password') {
+                $pw = (string)($_POST['password'] ?? '');
+                if ($e = password_problem($pw, (string)($_POST['confirm'] ?? ''))) { flash($e, 'bad'); redirect('admin.php?t=owner&u=' . $id); }
+                upd('users', $id, ['password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'must_change' => p('force') === '1' ? 1 : 0]);
+                audit('password-set', 'users', $id, null, ['by' => me()['name'], 'must_change' => p('force') === '1']);
+                flash('New password saved for ' . e($u['name']) . '.' . (p('force') === '1' ? ' They will choose their own password at the next sign-in.' : ''));
+            } elseif (p('do') === 'active') {
+                $on = p('on') === '1';
+                if (!$on && $isFull && $fullLeft($id) < 1) { flash('At least one Super Admin with the full view must stay active.', 'bad'); redirect('admin.php?t=owner&u=' . $id); }
+                upd('users', $id, ['active' => $on ? 1 : 0]);
+                audit($on ? 'user-activate' : 'user-deactivate', 'users', $id);
+                flash(e($u['name']) . ($on ? ' can sign in again.' : ' can no longer sign in (signed out straight away). Their history is kept.'));
+            } else {
+                if ($isFull && $fullLeft($id) < 1) { flash('At least one Super Admin with the full view must remain.', 'bad'); redirect('admin.php?t=owner&u=' . $id); }
+                if (strtolower(trim(p('confirm_name'))) !== strtolower($u['username'])) { flash('Type the username <b>' . e($u['username']) . '</b> to confirm the delete.', 'bad'); redirect('admin.php?t=owner&u=' . $id); }
+                // the account is removed from use; its history (audit, records it created) stays and the username becomes free again
+                upd('users', $id, ['active' => 0, 'username' => $u['username'] . '.deleted.' . $id, 'email' => null, 'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), 'view_mods' => null]);
+                audit('user-delete', 'users', $id, ['username' => $u['username'], 'name' => $u['name']], null);
+                flash(e($u['name']) . ' was deleted. The username <b>' . e($u['username']) . '</b> is free again, so you can create a new account with it.');
+                redirect('admin.php?t=owner');
+            }
+            redirect('admin.php?t=owner&u=' . $id);
+        }
         if (p('do') === 'view') {
             $id = (int)p('uid'); $u = row('SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND r.is_super=1', [$id]);
             if (!$u) { flash('Choose a Super Admin.', 'bad'); redirect('admin.php?t=owner'); }
@@ -216,7 +243,7 @@ if ($t === 'sounds') {
     echo '</tbody></table></div><div class="form-actions" style="padding:0 18px 16px"><button class="btn">' . icon('check', 15) . ' Save alert settings</button></div></form>';
 }
 if ($t === 'owner') {
-    $supers = rows('SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE r.is_super=1 ORDER BY u.id');
+    $supers = rows("SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE r.is_super=1 AND u.username NOT LIKE '%.deleted.%' ORDER BY u.id");
     echo '<div class="alert info">' . icon('star', 15) . ' A <b>simple view</b> is for an owner or partner who is a Super Admin but does not need the technical pages. They see the dashboard, money, progress and the sections you tick — never settings, roles, the audit trail or other technical pages. You keep the full view.</div>';
     echo '<div class="grid g2"><div class="card"><div class="card-h"><h3>' . icon('users', 17) . ' Super Admins</h3></div><div class="owner-list">';
     foreach ($supers as $s) {
@@ -230,7 +257,19 @@ if ($t === 'owner') {
         . '<div class="fld"><label>Email</label><input type="email" name="email"></div><div class="fld"><label>Password *</label><input type="password" name="password" required minlength="10" autocomplete="new-password"><small class="muted">At least 10 characters. They change it at the first sign-in.</small></div>'
         . '<div class="fld wide"><label>View</label><div class="seg"><label><input type="radio" name="view" value="simple" checked> Simple view (recommended)</label><label><input type="radio" name="view" value="full"> Full view (technical)</label></div></div></div>'
         . '<div class="form-actions"><button class="btn">' . icon('user-plus', 15) . ' Create Super Admin</button></div></form></div>';
-    $sel = (int)g('u') ? row('SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND r.is_super=1', [(int)g('u')]) : null;
+    $sel = (int)g('u') ? row("SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND r.is_super=1 AND u.username NOT LIKE '%.deleted.%'", [(int)g('u')]) : null;
+    if ($sel && (int)$sel['id'] !== (int)me()['id']) {
+        $sid = (int)$sel['id']; $hid = '<input type="hidden" name="uid" value="' . $sid . '">';
+        echo '<div class="card"><div class="card-h"><h3>' . icon('user', 17) . ' Manage account · ' . e($sel['name']) . '</h3><span class="muted small">@' . e($sel['username']) . ' · ' . ($sel['active'] ? badge('Active') : badge('Inactive')) . ($sel['last_login'] ? ' · last sign-in ' . e(ago($sel['last_login'])) : ' · never signed in') . '</span></div><div class="grid g3 acct-grid">'
+            . '<form method="post" action="?t=owner" class="acct-box">' . csrf_field() . '<input type="hidden" name="do" value="password">' . $hid . '<h4>' . icon('lock', 15) . ' Change password</h4>'
+            . '<div class="fld"><label>New password *</label><input type="password" name="password" required minlength="10" autocomplete="new-password"></div><div class="fld"><label>Repeat it *</label><input type="password" name="confirm" required minlength="10" autocomplete="new-password"></div>'
+            . '<label class="check"><input type="checkbox" name="force" value="1"> Ask them to choose their own password at the next sign-in</label><button class="btn sm">' . icon('check', 14) . ' Save password</button></form>'
+            . '<form method="post" action="?t=owner" class="acct-box" data-confirm="' . ($sel['active'] ? 'Stop ' . e($sel['name']) . ' from signing in?' : 'Let ' . e($sel['name']) . ' sign in again?') . '">' . csrf_field() . '<input type="hidden" name="do" value="active">' . $hid . '<input type="hidden" name="on" value="' . ($sel['active'] ? '0' : '1') . '"><h4>' . icon('shield', 15) . ' ' . ($sel['active'] ? 'Pause the account' : 'Account is paused') . '</h4>'
+            . '<p class="muted small">' . ($sel['active'] ? 'They are signed out at once and cannot sign in until you switch it back on. Nothing is deleted.' : 'They cannot sign in. Switch it on to give the access back.') . '</p><button class="btn ' . ($sel['active'] ? 'ghost' : '') . ' sm">' . ($sel['active'] ? 'Pause account' : 'Switch on again') . '</button></form>'
+            . '<form method="post" action="?t=owner" class="acct-box danger-box" data-confirm="Delete ' . e($sel['name']) . '? This cannot be undone.">' . csrf_field() . '<input type="hidden" name="do" value="delete">' . $hid . '<h4>' . icon('trash', 15) . ' Delete the account</h4>'
+            . '<p class="muted small">The person can never sign in with it again. Their history stays in the records, and the username becomes free so you can create a new account.</p><div class="fld"><label>Type <b>' . e($sel['username']) . '</b> to confirm</label><input name="confirm_name" required autocomplete="off"></div><button class="btn danger sm">' . icon('trash', 14) . ' Delete account</button></form>'
+            . '</div></div>';
+    }
     if ($sel) {
         $v = $sel['view_mods'] ? (json_decode($sel['view_mods'], true) ?: []) : null;
         echo '<form method="post" action="?t=owner" class="card">' . csrf_field() . '<input type="hidden" name="do" value="view"><input type="hidden" name="uid" value="' . (int)$sel['id'] . '"><div class="card-h"><h3>' . icon('eye', 17) . ' What ' . e($sel['name']) . ' sees</h3>' . ($v === null ? badge('Full view') : '<span class="badge b-info">Simple view</span>') . '</div>'

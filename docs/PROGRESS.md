@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.15.0 (30 Nov 2026)
+## Current version: 1.15.1 (30 Nov 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -261,6 +261,12 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   meetings), **Give the full view**, or tick sections (technical ones marked, `OWNER_TECH`). The last full-view Super Admin cannot be
   limited. Simple-view home: "Welcome, <name>", no technical warnings; tiles and dashboard boxes link only to allowed pages.
 
+- **v1.15.1** (30 Nov): Owner view → **Manage account** for another Super Admin (not yourself): change password (optionally ask
+  them to choose their own at next sign-in), pause / switch on (signed out at once), delete (type the username to confirm; the
+  account is deactivated and renamed `<username>.deleted.<id>` so history stays and the username is free again). The last
+  full-view Super Admin cannot be paused or deleted. Sessions now carry a password key (`pw_key()`, `$_SESSION['pwk']`): when a
+  password is changed elsewhere, sessions opened with the old password are signed out.
+
 ### Not done yet / ideas for next sessions
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
@@ -270,6 +276,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-11-30 · v1.15.1 · Manage another Super Admin: change password, pause, delete; old sessions end after a password change.
 - 2026-11-30 · v1.15.0 · Owner view: extra Super Admin with a simple, business-only view chosen by the main Super Admin.
 - 2026-11-30 · v1.14.1 · Learn office network for 15 minutes; allow IPv4 range from blocked list.
 - 2026-11-30 · v1.14.0 · Team privacy: HR and Deployment see only their own data and progress; Reception amounts hidden by default with an admin switch.

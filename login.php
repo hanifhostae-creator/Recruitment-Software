@@ -12,7 +12,9 @@ if (g('a') === 'change') {
         elseif ($err = password_problem($new, (string)($_POST['confirm'] ?? ''))) flash($err, 'bad');
         elseif (password_verify($new, $u['password_hash'])) flash('Choose a new password that is different from the current one.', 'bad');
         else {
-            q('UPDATE users SET password_hash=?, must_change=0 WHERE id=?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+            $nh = password_hash($new, PASSWORD_DEFAULT);
+            q('UPDATE users SET password_hash=?, must_change=0 WHERE id=?', [$nh, $u['id']]);
+            $_SESSION['pwk'] = pw_key($nh);
             audit('password-change', 'users', $u['id']);
             flash('Password changed. Welcome, ' . e($u['name']) . '!');
             redirect('index.php');

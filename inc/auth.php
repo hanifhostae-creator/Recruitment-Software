@@ -16,6 +16,8 @@ function me()
     $u = null;
     if (!empty($_SESSION['uid'])) {
         $u = row('SELECT u.*, r.name AS role_name, r.modules, r.actions, r.is_super FROM users u LEFT JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.active=1', [$_SESSION['uid']]);
+        // a password changed elsewhere (for example by the Super Admin) signs out sessions opened with the old one
+        if ($u && isset($_SESSION['pwk']) && $_SESSION['pwk'] !== pw_key($u['password_hash'])) { unset($_SESSION['uid'], $_SESSION['pwk']); $u = null; }
         if ($u) {
             $u['mods'] = json_decode($u['modules'] ?: '[]', true) ?: [];
             $u['acts'] = json_decode($u['actions'] ?: '{}', true) ?: [];
@@ -23,6 +25,7 @@ function me()
     }
     return $u;
 }
+function pw_key($hash) { return substr(hash('sha256', (string)$hash), 0, 16); }
 function is_super() { $u = me(); return $u && (int)$u['is_super'] === 1; }
 /** Owner (simple) view: a Super Admin who sees only the sections ticked for them. null = full view. */
 function simple_view()
@@ -95,6 +98,7 @@ function login_attempt($username, $password)
     unset($_SESSION['portal']);
     session_regenerate_id(true);
     $_SESSION['uid'] = (int)$u['id'];
+    $_SESSION['pwk'] = pw_key($u['password_hash']);
     q('UPDATE users SET last_login=? WHERE id=?', [now(), $u['id']]);
     audit('login', 'users', $u['id']);
     return null;
