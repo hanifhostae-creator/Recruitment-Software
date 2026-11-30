@@ -751,3 +751,6 @@ input.autofilled, select.autofilled, textarea.autofilled { background: color-mix
 .seg-aud { max-width: 460px; }
 .att-locked { opacity: .55; }
 .priv-list li { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: start; } .priv-list li b { color: var(--ink); } @media (max-width: 640px) { .priv-list li { grid-template-columns: 1fr; gap: 2px; } }
+.learn-box { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; border: 1.5px dashed color-mix(in srgb, var(--gold) 60%, transparent) !important; }
+.learn-box.on { background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--surface)), var(--surface)) padding-box, var(--card-edge) border-box; animation: livePulse 2s infinite; }
+.learn-box .lb-t { flex: 1; min-width: 240px; display: grid; gap: 4px; } .learn-box .lb-t b { color: var(--ink); display: flex; gap: 6px; align-items: center; } .learn-box small { color: var(--body); font-size: 12.5px; } .learn-box form { margin: 0; }

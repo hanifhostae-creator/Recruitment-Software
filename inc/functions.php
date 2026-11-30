@@ -527,7 +527,21 @@ function att_allowed($uid = null)
 {
     if (!office_lock_on()) return true;
     if (in_array((int)($uid ?? (me()['id'] ?? 0)), office_anywhere_users(), true)) return true;
-    return office_network_name() !== null;
+    if (office_network_name() !== null) return true;
+    return office_learn_now();
+}
+/** "Learn office network": for a few minutes, the network of every staff member who opens the system is added to the office list. */
+function office_learning() { $u = (string)setting('office_learn_until', ''); return $u !== '' && $u > now(); }
+function office_learn_now()
+{
+    if (!office_learning() || !me() || is_super()) return false;
+    $ip = client_ip(); if ($ip === '') return false;
+    $rule = ip_office_rule($ip); $nets = office_networks();
+    foreach ($nets as $n) if (ip_match($ip, $n['ip'])) return true;
+    $nets[] = ['ip' => $rule, 'label' => 'Learned from ' . explode(' ', me()['name'])[0], 'by' => 'Learn office network', 'at' => now()];
+    set_setting('office_networks', json_encode($nets));
+    audit('office-network-learned', 'settings', null, null, ['ip' => $rule, 'from' => me()['name']]);
+    return true;
 }
 const ATT_LOCK_MSG = 'Check-in and check-out are locked at the moment.';
 /** Handles the check-in box and the Reception manual box (posted with _att). */
