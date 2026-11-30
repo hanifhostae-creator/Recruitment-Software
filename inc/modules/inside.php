@@ -2,10 +2,37 @@
 // Module 1 — Inside Hiring: Reception, Candidates, HR, Inside files & fees, Deployment, Recruitment, Marketing.
 
 const CAND_STAGES = ['New', 'HR Assigned', 'Interviewed', 'File Opened', 'In Deployment', 'Selected', 'Placed', 'Closed'];
+/** Which team the signed-in staff member belongs to, for data privacy: hr, deploy, reception or '' (everyone else / Super Admin). */
+function team_kind()
+{
+    if (!me() || is_super()) return '';
+    $r = (string)(me()['role_name'] ?? '');
+    foreach (['HR' => 'hr', 'Deployment' => 'deploy', 'Reception' => 'reception'] as $pre => $k) if (stripos($r, $pre) === 0) return $k;
+    return '';
+}
+function my_team_ids($uid) { return array_map('intval', array_column(rows("SELECT id FROM deployment_teams WHERE archived=0 AND (leader=? OR ','||members||',' LIKE ?)", [$uid, '%,' . $uid . ',%']), 'id')); }
+/** HR see only their own candidates, Deployment only the candidates given to them or their team. [where, params] */
+function cand_scope($alias = '')
+{
+    $k = team_kind(); $u = (int)(me()['id'] ?? 0); $a = $alias ? $alias . '.' : '';
+    if ($k === 'hr') return ["({$a}hr_officer=? OR {$a}created_by=?)", [$u, $u]];
+    if ($k === 'deploy') { $t = my_team_ids($u); return ["({$a}deploy_officer=?" . ($t ? " OR {$a}team_id IN (" . implode(',', $t) . ')' : '') . ')', [$u]]; }
+    return [null, []];
+}
+function file_scope($alias = '')
+{
+    $k = team_kind(); $u = (int)(me()['id'] ?? 0); $a = $alias ? $alias . '.' : '';
+    if ($k === 'hr') return ["({$a}hr_owner=? OR {$a}created_by=?)", [$u, $u]];
+    if ($k === 'deploy') { list($cw, $cp) = cand_scope(); return ["({$a}deploy_owner=? OR {$a}candidate_id IN (SELECT id FROM candidates WHERE $cw))", array_merge([$u], $cp)]; }
+    return [null, []];
+}
+/** Reception does not see payment amounts unless the Super Admin allows it (Admin → Team privacy). */
+function money_visible() { return team_kind() !== 'reception' || setting('reception_money', '0') === '1'; }
+
 opt_defaults('close_reasons', ['Placed', 'Withdrawn', 'Inactive', 'Unsuccessful', 'Archived', 'Refund settled']);
 opt_defaults('assessment_types', ['Trade Test', 'Driving Test', 'English Test', 'Skills Interview', 'Medical']);
 
-ent('candidates', ['notify_new' => [null], 'label' => 'Candidates', 'prefix' => 'CAN', 'title' => 'full_name', 'icon' => 'user', 'log_view' => true,
+ent('candidates', ['notify_new' => [null], 'scope' => function () { return cand_scope(); }, 'label' => 'Candidates', 'prefix' => 'CAN', 'title' => 'full_name', 'icon' => 'user', 'log_view' => true,
     'dupe' => ['phone', 'email', 'passport_no'],
     'fields' => [
         'cv_file' => ['CV (optional)', 'file', 'dir' => 'cv', 'camera', 'cvread' => true],
@@ -68,7 +95,7 @@ ent('candidates', ['notify_new' => [null], 'label' => 'Candidates', 'prefix' => 
     'actions' => candidate_actions(),
 ]);
 
-ent('inside_files', ['label' => 'Inside Files', 'one' => 'Inside file', 'prefix' => 'IN-FILE', 'icon' => 'folder', 'financial' => true,
+ent('inside_files', ['scope' => function () { return file_scope(); }, 'label' => 'Inside Files', 'one' => 'Inside file', 'prefix' => 'IN-FILE', 'icon' => 'folder', 'financial' => true,
     'fields' => [
         'candidate_id' => ['Candidate', 'ref:candidates', 'req', 'new_only'],
         'fee_plan_id' => ['Fee plan', 'ref:fee_plans', 'hide'],
@@ -135,7 +162,7 @@ ent('deployment_teams', ['label' => 'Deployment Teams', 'one' => 'Team', 'title'
     'cols' => ['Candidates' => function ($r) { return (int)val("SELECT COUNT(*) FROM candidates WHERE team_id=? AND stage NOT IN ('Closed') AND archived=0", [$r['id']]); }],
 ]);
 
-ent('interview_locations', ['label' => 'Interview Locations', 'one' => 'Interview location', 'title' => 'company', 'icon' => 'map-pin',
+ent('interview_locations', ['scope' => function () { list($w, $p) = cand_scope(); return $w ? ["candidate_id IN (SELECT id FROM candidates WHERE $w)", $p] : [null, []]; }, 'label' => 'Interview Locations', 'one' => 'Interview location', 'title' => 'company', 'icon' => 'map-pin',
     'fields' => [
         'candidate_id' => ['Candidate', 'ref:candidates', 'req', 'new_only', 'norel' => true],
         'seq' => ['Sequence', 'int', 'hide'],
@@ -321,10 +348,10 @@ function candidate_journey($c)
     echo '</div><div class="kv">'
         . '<div><span>Interview</span><b>' . e($c['interview_status'] ?: 'Not interviewed') . '</b></div>'
         . '<div><span>File</span><b>' . e($f ? $f['ref_no'] . ' · ' . $f['status'] : ($c['file_decision'] === 'No' ? 'Not opened (' . $c['decision_reason'] . ')' : 'No file')) . '</b></div>'
-        . '<div class="' . ($m['balance'] > 0 ? 'warn' : ($f ? 'good' : '')) . '"><span>Payment status</span><b>' . ($f ? ($m['balance'] <= 0 ? 'Fully paid' : 'Balance due') : '—') . '</b></div>'
+        . (money_visible() ? '<div class="' . ($m['balance'] > 0 ? 'warn' : ($f ? 'good' : '')) . '"><span>Payment status</span><b>' . ($f ? ($m['balance'] <= 0 ? 'Fully paid' : 'Balance due') : '—') . '</b></div>'
         . '<div><span>Agreed total</span><b>' . money($m['agreed']) . '</b></div><div class="good"><span>Paid</span><b>' . money($m['paid']) . '</b></div>'
         . '<div class="' . ($m['balance'] > 0 ? 'bad' : '') . '"><span>Remaining</span><b>' . money(max(0, $m['balance'])) . '</b></div>'
-        . '<div><span>Next pay date</span><b>' . e($m['next'] ? dfmt($m['next']) : '—') . '</b></div>'
+        . '<div><span>Next pay date</span><b>' . e($m['next'] ? dfmt($m['next']) : '—') . '</b></div>' : '')
         . '<div class="' . ($c['stage'] === 'Closed' ? 'bad' : '') . '"><span>File closed</span><b>' . ($f && $f['status'] === 'Closed' ? 'Yes · ' . e($f['close_reason']) : 'No') . '</b></div>'
         . '<div class="' . ($c['final_outcome'] === 'Selected' ? 'good' : ($c['final_outcome'] ? 'warn' : '')) . '"><span>Final outcome</span><b>' . e($c['final_outcome'] ? $c['final_outcome'] . ($c['final_reason'] ? ' · ' . $c['final_reason'] : '') : 'Pending') . '</b></div>'
         . '</div>';
@@ -388,9 +415,10 @@ function candidate_simple_screen($c)
         return;
     }
     $m = file_money($f);
-    echo '<div class="card done-box ok"><div class="card-h"><h3>' . icon('check-circle', 18) . ' File done · <span class="ref">' . e($f['ref_no']) . '</span></h3></div><div class="kv">'
-        . '<div><span>Agreed total</span><b>' . money($m['agreed']) . '</b></div><div class="good"><span>Paid</span><b>' . money($m['paid']) . '</b></div>'
-        . '<div class="' . ($m['balance'] > 0 ? 'warn' : 'good') . '"><span>Pays later</span><b>' . money(max(0, $m['balance'])) . '</b></div><div><span>Later payment date</span><b>' . e($m['next'] ? dfmt($m['next']) : '—') . '</b></div></div>';
+    echo '<div class="card done-box ok"><div class="card-h"><h3>' . icon('check-circle', 18) . ' File done · <span class="ref">' . e($f['ref_no']) . '</span></h3></div>'
+        . (money_visible() ? '<div class="kv"><div><span>Agreed total</span><b>' . money($m['agreed']) . '</b></div><div class="good"><span>Paid</span><b>' . money($m['paid']) . '</b></div>'
+        . '<div class="' . ($m['balance'] > 0 ? 'warn' : 'good') . '"><span>Pays later</span><b>' . money(max(0, $m['balance'])) . '</b></div><div><span>Later payment date</span><b>' . e($m['next'] ? dfmt($m['next']) : '—') . '</b></div></div>'
+        : '<p class="muted">HR has finished the file. Please assign the deployment team.</p>');
     echo '<form method="post" class="assign-row" action="' . $act('deploy') . '">' . csrf_field() . '<input type="hidden" name="_back" value="' . e(ent_url('candidates', $id)) . '"><h4>' . icon('send', 16) . ' Assign to deployment team</h4><div class="grid-form"><div class="fld"><label>Team</label><select name="team_id"><option value="">— Choose team —</option>';
     foreach (rows('SELECT * FROM deployment_teams WHERE archived=0 ORDER BY name') as $t) echo '<option value="' . $t['id'] . '">' . e($t['name']) . '</option>';
     echo '</select></div><div class="fld"><label>or Officer</label>' . deploy_select('deploy_officer') . '</div></div><div class="form-actions"><button class="btn big">' . icon('send', 16) . ' Assign to deployment team</button></div><p class="muted small">The deployment team gets an alert and the private chat opens. HR or Reception can do this.</p></form></div>';
@@ -453,7 +481,7 @@ function candidate_panels($c)
     }, $locs), 'No interview locations sent yet.', array_map(function ($l) { return ent_url('interview_locations', $l['id']); }, $locs));
     card_close();
     $f = candidate_file($c['id']);
-    if ($f) {
+    if ($f && money_visible()) {
         card_open(icon('dollar', 17) . ' Payments on ' . e($f['ref_no']), '<a class="btn ghost sm" href="' . e(ent_url('inside_files', $f['id'])) . '">Open file</a>');
         payments_table(payments_for('inside_files', $f['id']), false);
         card_close();
@@ -751,7 +779,9 @@ function candidate_queue_table(array $list, $empty = 'Nobody in this queue.')
             $m['next'] ? '<span' . ($m['next'] < today() && $m['balance'] > 0 ? ' style="color:var(--bad);font-weight:700"' : '') . '>' . e(dfmt($m['next'])) . '</span>' : '<span class="muted">—</span>', e(user_name($c['hr_officer']))];
         $links[] = ent_url('candidates', $c['id']);
     }
-    return simple_table(['No.', 'Candidate', 'Stage', 'Interview', 'File', 'Paid', 'Remaining', 'Next pay date', 'HR'], $data, $empty, $links);
+    $head = ['No.', 'Candidate', 'Stage', 'Interview', 'File', 'Paid', 'Remaining', 'Next pay date', 'HR'];
+    if (!money_visible()) { array_splice($head, 5, 3); foreach ($data as &$r) array_splice($r, 5, 3); unset($r); }
+    return simple_table($head, $data, $empty, $links);
 }
 
 /** HR officers (role name starting with HR) and Deployment staff (roles that have the Deployment module). */
@@ -828,6 +858,37 @@ function staff_work_panel()
         . ($x['n'] !== null ? '<b class="wt-n' . (is_int($x['n']) ? '' : ' sm') . '">' . (is_int($x['n']) ? $x['n'] : e($x['n'])) . '</b>' : '') . '<span class="wt-l">' . e($x['label']) . '</span><small>' . e($x['hint']) . '</small></span><span class="wt-go">' . icon('arrow-right', 18) . '</span></a>';
     echo '</div>';
 }
+/** "My progress": HR and Deployment see only their own numbers (this month and in total). */
+function my_progress_panel()
+{
+    $k = team_kind(); $u = (int)me()['id']; $m0 = date('Y-m-01');
+    if ($k === 'hr') {
+        $files = rows('SELECT * FROM inside_files WHERE archived=0 AND (hr_owner=? OR created_by=?)', [$u, $u]);
+        $agM = 0; $agT = 0; $paidM = 0; $bal = 0; $nM = 0;
+        foreach ($files as $f) { $mm = file_money($f); $agT += $mm['agreed']; $bal += $f['status'] === 'Open' ? max(0, $mm['balance']) : 0; if ($f['created_at'] >= $m0) { $nM++; $agM += $mm['agreed']; }
+            $paidM += (float)val("SELECT COALESCE(SUM(amount),0) FROM payments WHERE entity='inside_files' AND entity_id=? AND direction='in' AND pay_date>=?", [$f['id'], $m0]); }
+        $intM = (int)val('SELECT COUNT(*) FROM candidates WHERE archived=0 AND hr_officer=? AND interviewed_at>=?', [$u, $m0]);
+        $intT = (int)val('SELECT COUNT(*) FROM candidates WHERE archived=0 AND hr_officer=? AND interviewed_at IS NOT NULL', [$u]);
+        $asg = (int)val("SELECT COUNT(*) FROM candidates WHERE archived=0 AND hr_officer=? AND stage IN ('New','HR Assigned')", [$u]);
+        echo '<div class="work-head"><h3>' . icon('bar-chart', 17) . ' My progress · ' . e(date('F Y')) . '</h3><span class="muted small">Only your own work</span></div><div class="stats">'
+            . stat_tile('Interviews done', $intM . ' (total ' . $intT . ')', 'clipboard', 'brand') . stat_tile('Files done', $nM . ' (total ' . count($files) . ')', 'folder', 'ok')
+            . stat_tile('Agreed amount this month', money($agM), 'tag', 'info') . stat_tile('Collected this month', money($paidM), 'dollar', 'gold') . stat_tile('Remaining on my files', money($bal), 'clock', 'warn') . stat_tile('Waiting for my interview', $asg, 'users', 'brand') . '</div>';
+    } elseif ($k === 'deploy') {
+        list($cw, $cp) = cand_scope();
+        $mine = rows("SELECT * FROM candidates WHERE archived=0 AND $cw", $cp);
+        $now = 0; $sel = 0; $bal = 0; $recM = 0;
+        foreach ($mine as $c) {
+            if ($c['stage'] === 'In Deployment') $now++;
+            if (val("SELECT id FROM stage_history WHERE entity='candidates' AND entity_id=? AND to_stage IN ('Selected','Placed') AND at>=? LIMIT 1", [$c['id'], $m0])) $sel++;
+            if (val("SELECT id FROM stage_history WHERE entity='candidates' AND entity_id=? AND to_stage='In Deployment' AND at>=? LIMIT 1", [$c['id'], $m0])) $recM++;
+            $f = candidate_file($c['id']); if ($f && $f['status'] === 'Open') $bal += max(0, file_money($f)['balance']);
+        }
+        $coll = (float)val("SELECT COALESCE(SUM(amount),0) FROM payments WHERE entity='inside_files' AND direction='in' AND created_by=? AND pay_date>=?", [$u, $m0]);
+        echo '<div class="work-head"><h3>' . icon('bar-chart', 17) . ' My progress · ' . e(date('F Y')) . '</h3><span class="muted small">Only your candidates</span></div><div class="stats">'
+            . stat_tile('Candidates received', $recM . ' (total ' . count($mine) . ')', 'users', 'brand') . stat_tile('In deployment now', $now, 'send', 'info') . stat_tile('Selected this month', $sel, 'award', 'ok')
+            . stat_tile('Pending amount', money($bal), 'clock', 'warn') . stat_tile('Collected by me this month', money($coll), 'dollar', 'gold') . '</div>';
+    }
+}
 /** Link candidates use to register themselves (sent with the interview invitation). */
 function reglink_card()
 {
@@ -870,7 +931,9 @@ function reception_assign_table(array $list, $kind, $empty)
             $f ? '<small class="ref">' . e($f['ref_no']) . '</small>' : '<span class="muted">No file</span>', '<span class="num">' . money($m['paid']) . '</span>', '<span class="num"' . ($m['balance'] > 0 ? ' style="color:var(--bad);font-weight:700"' : '') . '>' . money(max(0, $m['balance'])) . '</span>', $m['next'] ? e(dfmt($m['next'])) : '<span class="muted">—</span>', $form];
         $links[] = ent_url('candidates', $c['id']);
     }
-    return simple_table(['No.', 'Candidate', 'Interview', 'File', 'Paid', 'Remaining', 'Next pay date', $kind === 'hr' ? 'Assign to HR' : 'Assign to Deployment'], $data, $empty, $links);
+    $head = ['No.', 'Candidate', 'Interview', 'File', 'Paid', 'Remaining', 'Next pay date', $kind === 'hr' ? 'Assign to HR' : 'Assign to Deployment'];
+    if (!money_visible()) { array_splice($head, 4, 3); foreach ($data as &$r) array_splice($r, 4, 3); unset($r); }
+    return simple_table($head, $data, $empty, $links);
 }
 
 // ---------------------------------------------------------------- module screens
@@ -932,7 +995,7 @@ mod('deployment', ['label' => 'Deployment', 'icon' => 'send', 'area' => 'Inside 
             $p = [$uid];
             if ($teams) { $w .= ' OR team_id IN (' . implode(',', array_map('intval', $teams)) . ')'; }
             $list = rows("SELECT * FROM candidates WHERE archived=0 AND ($w) AND stage IN ('File Opened','In Deployment','Selected','Placed') ORDER BY id DESC", $p);
-            render_widgets(['deployment']);
+            if (team_kind() === 'deploy') my_progress_panel(); else render_widgets(['deployment']);
             card_open(icon('user', 17) . ' My Candidates <span class="count">' . count($list) . '</span>', '<span class="muted small">Assigned to you directly or through your team</span>');
             $data = []; $links = [];
             foreach ($list as $c) {
@@ -954,7 +1017,8 @@ mod('inside', ['label' => 'Inside Hiring', 'icon' => 'folder', 'area' => 'Inside
     'tabs' => [
         'files' => 'inside_files',
         'dues' => ['label' => 'Dues & promises', 'fn' => function ($base, $mod) {
-            $list = rows("SELECT * FROM inside_files WHERE status='Open' AND archived=0 ORDER BY next_pay_date IS NULL, next_pay_date");
+            list($fw, $fp) = file_scope();
+            $list = rows("SELECT * FROM inside_files WHERE status='Open' AND archived=0" . ($fw ? " AND $fw" : '') . " ORDER BY next_pay_date IS NULL, next_pay_date", $fp);
             $data = []; $links = []; $tot = 0; $over = 0;
             foreach ($list as $f) {
                 $m = file_money($f);
@@ -980,7 +1044,8 @@ mod('fees', ['label' => 'Fees & Receipts', 'icon' => 'tag', 'area' => 'Inside Hi
             if (is_post() && g('a') === 'reverse') { require_action($mod, 'finance'); $err = reverse_payment((int)p('pid'), p('reason')); flash($err ?: 'Payment reversed.', $err ? 'bad' : 'ok'); redirect($base); }
         }, 'fn' => function ($base, $mod) {
             $from = g('from', date('Y-m-01')); $to = g('to', today());
-            $list = rows("SELECT p.*, f.ref_no AS file_ref, f.candidate_id FROM payments p LEFT JOIN inside_files f ON f.id=p.entity_id WHERE p.entity='inside_files' AND p.pay_date BETWEEN ? AND ? ORDER BY p.id DESC", [$from, $to]);
+            list($fw, $fp) = file_scope('f');
+            $list = rows("SELECT p.*, f.ref_no AS file_ref, f.candidate_id FROM payments p LEFT JOIN inside_files f ON f.id=p.entity_id WHERE p.entity='inside_files' AND p.pay_date BETWEEN ? AND ?" . ($fw ? " AND $fw" : '') . " ORDER BY p.id DESC", array_merge([$from, $to], $fp));
             echo '<form class="toolbar filters" method="get"><input type="hidden" name="t" value="receipts"><label class="small">From <input type="date" name="from" value="' . e($from) . '"></label><label class="small">To <input type="date" name="to" value="' . e($to) . '"></label><button class="btn ghost sm">Apply</button>' . (can($mod, 'export') ? '<a class="btn ghost sm" href="' . e(u($base, ['a' => 'export'])) . '">' . icon('download', 14) . ' Export</a>' : '') . '</form>';
             $data = []; $tot = 0;
             foreach ($list as $pm) {
@@ -1018,10 +1083,11 @@ function inside_reconciliation()
 mod('recruitment', ['label' => 'Recruitment', 'icon' => 'briefcase', 'area' => 'Inside Hiring', 'order' => 6, 'desc' => 'Pipeline dashboard, offers, onboarding, assessments, interview rounds, job locations, custom questions and checklists.',
     'tabs' => ['pipeline' => ['label' => 'Pipeline', 'fn' => function ($base, $mod) {
         $by = [];
-        foreach (CAND_STAGES as $s) $by[$s] = (int)val('SELECT COUNT(*) FROM candidates WHERE stage=? AND archived=0', [$s]);
+        list($cw, $cp) = cand_scope();
+        foreach (CAND_STAGES as $s) $by[$s] = (int)val('SELECT COUNT(*) FROM candidates WHERE stage=? AND archived=0' . ($cw ? " AND $cw" : ''), array_merge([$s], $cp));
         echo '<div class="grid g2"><div class="card"><div class="card-h"><h3>' . icon('layers', 17) . ' Candidates by stage</h3></div>' . chart_bars($by) . '</div>';
         $pos = [];
-        foreach (rows('SELECT applied_position p, COUNT(*) n FROM candidates WHERE archived=0 GROUP BY p ORDER BY n DESC LIMIT 8') as $r) $pos[$r['p'] ?: '—'] = (int)$r['n'];
+        foreach (rows('SELECT applied_position p, COUNT(*) n FROM candidates WHERE archived=0' . ($cw ? " AND $cw" : '') . ' GROUP BY p ORDER BY n DESC LIMIT 8', $cp) as $r) $pos[$r['p'] ?: '—'] = (int)$r['n'];
         echo '<div class="card"><div class="card-h"><h3>' . icon('briefcase', 17) . ' Top applied positions</h3></div>' . chart_bars($pos) . '</div></div>';
         echo '<h3 style="margin:18px 0 10px">HR vacancy board</h3>';
         vacancy_board();
@@ -1108,13 +1174,15 @@ widget('marketing', 'New enquiries', function () { return (int)val("SELECT COUNT
 
 search_provider('candidates', function ($s) {
     $o = [];
-    foreach (rows('SELECT * FROM candidates WHERE archived=0 AND (full_name LIKE ? OR phone LIKE ? OR email LIKE ? OR ref_no LIKE ? OR passport_no LIKE ?) LIMIT 10', array_fill(0, 5, "%$s%")) as $r) $o[] = ['Candidate', $r['ref_no'] . ' · ' . $r['full_name'], $r['phone'] . ' · ' . $r['stage'], ent_url('candidates', $r['id'])];
+    list($cw, $cp) = cand_scope();
+    foreach (rows('SELECT * FROM candidates WHERE archived=0' . ($cw ? " AND $cw" : '') . ' AND (full_name LIKE ? OR phone LIKE ? OR email LIKE ? OR ref_no LIKE ? OR passport_no LIKE ?) LIMIT 10', array_merge($cp, array_fill(0, 5, "%$s%"))) as $r) $o[] = ['Candidate', $r['ref_no'] . ' · ' . $r['full_name'], $r['phone'] . ' · ' . $r['stage'], ent_url('candidates', $r['id'])];
     return $o;
 });
 search_provider('inside', function ($s) {
     $o = [];
-    foreach (rows('SELECT f.*, c.full_name FROM inside_files f LEFT JOIN candidates c ON c.id=f.candidate_id WHERE f.archived=0 AND (f.ref_no LIKE ? OR c.full_name LIKE ?) LIMIT 8', ["%$s%", "%$s%"]) as $r) $o[] = ['Inside file', $r['ref_no'] . ' · ' . $r['full_name'], $r['status'], ent_url('inside_files', $r['id'])];
-    foreach (rows("SELECT * FROM payments WHERE ref_no LIKE ? LIMIT 8", ["%$s%"]) as $r) { $u = ent_url($r['entity'], $r['entity_id']); $o[] = ['Receipt', $r['ref_no'] . ' · ' . money($r['amount']), $r['entity'] . ' · ' . $r['pay_date'], $u]; }
+    list($fw, $fp) = file_scope('f');
+    foreach (rows('SELECT f.*, c.full_name FROM inside_files f LEFT JOIN candidates c ON c.id=f.candidate_id WHERE f.archived=0' . ($fw ? " AND $fw" : '') . ' AND (f.ref_no LIKE ? OR c.full_name LIKE ?) LIMIT 8', array_merge($fp, ["%$s%", "%$s%"])) as $r) $o[] = ['Inside file', $r['ref_no'] . ' · ' . $r['full_name'], $r['status'], ent_url('inside_files', $r['id'])];
+    if (team_kind() === '') foreach (rows("SELECT * FROM payments WHERE ref_no LIKE ? LIMIT 8", ["%$s%"]) as $r) { $u = ent_url($r['entity'], $r['entity_id']); $o[] = ['Receipt', $r['ref_no'] . ' · ' . money($r['amount']), $r['entity'] . ' · ' . $r['pay_date'], $u]; }
     return $o;
 });
 

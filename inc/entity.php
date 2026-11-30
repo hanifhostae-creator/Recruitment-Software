@@ -253,9 +253,17 @@ function field_from_post($k, $f, $old, array &$data, array &$errors, $isNew)
 // ---------------------------------------------------------------- controller
 
 /** POST / export handling before any output. Returns true if handled. */
+/** Is this record inside what the signed-in person may see (entity 'scope')? */
+function crud_allowed($d, $id)
+{
+    if (!$id || empty($d['scope'])) return true;
+    list($w, $p) = $d['scope']();
+    return !$w || (bool)val('SELECT id FROM ' . $d['table'] . " WHERE id=? AND $w", array_merge([(int)$id], $p));
+}
 function crud_handle($key, $base, $mod, array $opt = [])
 {
     $d = entdef($key);
+    if (g('id') && !crud_allowed($d, (int)g('id'))) deny('This record belongs to another team member.');
     $a = g('a');
     if ($a === 'export') { require_action($mod, 'export'); crud_export($d, $mod, $opt); }
     if ($a === 'template') { require_action($mod, 'add'); csv_out($key . '-template.csv', crud_import_cols($d), [], $d['table']); }

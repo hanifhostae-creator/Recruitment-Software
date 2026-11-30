@@ -45,6 +45,11 @@ if (is_post()) {
         flash('Notification sounds and icons saved. Everyone hears the new settings from their next alert.');
         redirect('admin.php?t=sounds');
     }
+    if ($t === 'privacy') {
+        $on = p('reception_money') === '1';
+        set_setting('reception_money', $on ? '1' : '0'); audit('privacy-setting', 'settings', null, null, ['reception_money' => $on]);
+        flash($on ? 'Reception can now see payment amounts.' : 'Payment amounts are hidden from Reception.'); redirect('admin.php?t=privacy');
+    }
     if ($t === 'office') {
         $nets = office_networks();
         $do = p('do');
@@ -90,8 +95,8 @@ if (is_post()) {
 
 page_start('Admin Control Centre', 'admin');
 page_head('Admin Control Centre', 'settings', 'Configure lists, custom fields, archive and restore, roles, settings and backups — no developer needed.');
-$tabs = ['options' => 'Custom options', 'office' => 'Office network', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
-$tabIcons = ['options' => 'list', 'office' => 'wifi', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
+$tabs = ['options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
+$tabIcons = ['options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
 echo '<nav class="tabs pro">';
 foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
 echo '</nav>';
@@ -170,6 +175,19 @@ if ($t === 'sounds') {
             . '<td><button type="button" class="btn ghost sm" data-say-input="vm_' . $k . '" data-clip-src="' . (is_file(ROOT . '/assets/voice/' . $k . '.mp3') ? 'assets/voice/' . $k . '.mp3' : '') . '" data-tail-tpl="' . e(VOICE_TAILS[$k] ?? '') . '">' . icon('volume', 14) . ' Listen</button></td></tr>';
     }
     echo '</tbody></table></div><div class="form-actions" style="padding:0 18px 16px"><button class="btn">' . icon('check', 15) . ' Save alert settings</button></div></form>';
+}
+if ($t === 'privacy') {
+    $rm = setting('reception_money', '0') === '1';
+    echo '<form method="post" action="?t=privacy" class="office-hero card ' . ($rm ? 'on' : 'off') . '">' . csrf_field() . '<div class="oh-ico">' . icon('eye', 30) . '</div><div class="oh-t"><small>Reception</small><h2>' . ($rm ? 'Reception can see payment amounts' : 'Payment amounts are hidden from Reception') . '</h2><p class="muted">'
+        . ($rm ? 'Reception sees agreed totals, amounts paid, remaining balances and payment dates in the queues and on candidate pages.' : 'Reception sees only that HR finished the file and assigns the deployment team. No amounts, balances or payment dates.') . '</p></div>'
+        . '<input type="hidden" name="reception_money" value="' . ($rm ? '0' : '1') . '"><button class="btn big ' . ($rm ? 'ghost' : '') . '">' . icon($rm ? 'lock' : 'eye', 16) . ' ' . ($rm ? 'Hide amounts from Reception' : 'Show amounts to Reception') . '</button></form>';
+    card_open(icon('shield', 17) . ' What each team can see');
+    echo '<ul class="list-plain priv-list">'
+        . '<li><b>HR</b><span>Only the candidates assigned to them or entered by them, their own files, dues and receipts, and "My progress" (interviews, files done, agreed and collected amounts). No deployment data and nothing from other HR officers.</span></li>'
+        . '<li><b>Deployment</b><span>Only the candidates given to them or their team, their chats, interview locations and closed files, and "My progress" (candidates received, selected, pending amount). Nothing from other deployment officers.</span></li>'
+        . '<li><b>Reception</b><span>All candidates (they register everyone) and the queues. Payment amounts follow the switch above.</span></li>'
+        . '<li><b>Super Admin</b><span>Everything.</span></li></ul>';
+    card_close();
 }
 if ($t === 'office') {
     $nets = office_networks(); $on = office_lock_on(); $ip = client_ip(); $here = office_network_name($ip);

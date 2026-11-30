@@ -750,3 +750,4 @@ input.autofilled, select.autofilled, textarea.autofilled { background: color-mix
 .ann-head { display: flex; align-items: center; gap: 12px; } .ann-head > div { flex: 1; min-width: 0; } .ann-head b { display: block; color: var(--ink); font-size: 15px; } .ann-head small { color: var(--muted); font-size: 12px; } .ann-card p { margin: 10px 0 0; } .ann-card.hl { border-color: var(--brand) !important; }
 .seg-aud { max-width: 460px; }
 .att-locked { opacity: .55; }
+.priv-list li { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: start; } .priv-list li b { color: var(--ink); } @media (max-width: 640px) { .priv-list li { grid-template-columns: 1fr; gap: 2px; } }

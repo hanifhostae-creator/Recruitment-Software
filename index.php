@@ -27,6 +27,7 @@ if (is_super()) {
 }
 if (function_exists('staff_work_panel')) staff_work_panel();
 if (!is_super() && function_exists('attendance_box')) attendance_box();
+if (function_exists('team_kind') && in_array(team_kind(), ['hr', 'deploy'], true)) { my_progress_panel(); page_end(); exit; }
 render_widgets();
 
 echo '<div class="grid g3">';

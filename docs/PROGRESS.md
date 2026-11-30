@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.13.1 (25 Nov 2026)
+## Current version: 1.14.0 (30 Nov 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -238,6 +238,16 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   address (`attendance-locked`); Admin → Office network → "Could not check in" lists them with **Allow this network**.
   Warning on that page when the site seems to be behind a CDN/proxy.
 
+- **v1.14** (30 Nov): **Team privacy** — `team_kind()` (hr / deploy / reception from the role name), `cand_scope()`, `file_scope()`
+  in inside.php; entity option `scope` now also guards opening/changing a single record (`crud_allowed()` in the engine).
+  - HR: only candidates assigned to / entered by them, own files, dues, receipts, search, recruitment counts; home shows
+    **My progress** (interviews done, files done, agreed and collected this month, remaining on my files) and nothing company-wide.
+  - Deployment: only candidates given to them or their team (lists, pipeline, closed files, interview locations, search); home and
+    My Candidates show **My progress** (received, in deployment, selected, pending amount, collected by me).
+  - Reception: payment amounts hidden in queues and candidate pages unless Admin → **Team privacy** → "Show amounts to
+    Reception" (setting `reception_money`, default off). Reception sees "HR finished the file — assign the deployment team".
+  - Assigning to deployment is done by Reception or HR (Deployment no longer sees unassigned files).
+
 ### Not done yet / ideas for next sessions
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
@@ -247,6 +257,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-11-30 · v1.14.0 · Team privacy: HR and Deployment see only their own data and progress; Reception amounts hidden by default with an admin switch.
 - 2026-11-25 · v1.13.1 · Office network: IPv6 devices on the same Wi-Fi allowed, one-click allow from 'Could not check in', CDN warning.
 - 2026-11-25 · v1.13.0 · Call to office with spoken name, announcements to staff with read receipts, plain lock for check-in outside the office.
 - 2026-11-25 · v1.12.0 · Daily reports for Travel, Marketing and Outside Hiring with automatic numbers, team view, progress and Excel.
