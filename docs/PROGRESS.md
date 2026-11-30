@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.14.1 (30 Nov 2026)
+## Current version: 1.15.0 (30 Nov 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -253,6 +253,14 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   `att_allowed()`, setting `office_learn_until`, audit `office-network-learned`). Solves offices that use both IPv4 and IPv6 or whose
   address changes. "Could not check in" also offers "Allow range x.x.x.0/24" for IPv4.
 
+- **v1.15** (30 Nov): **Owner view** — a Super Admin user can have a *simple view* (`users.view_mods`, JSON list of module keys;
+  `simple_view()` in auth.php; `can()` for a Super Admin with a simple view allows only those modules + `SIMPLE_ALWAYS`).
+  Admin Control Centre → **Owner view**: list of Super Admins (full / simple), **Add another Super Admin** (name, username, email,
+  password — changed at first sign-in, simple or full), per user **Use the owner set** (`OWNER_PRESET`: reports, attendance, daily
+  reports, call & announce, finance, invoices, inside hiring, outside hiring, travel, marriage, marketing, CRM, HRM, goals, calendar,
+  meetings), **Give the full view**, or tick sections (technical ones marked, `OWNER_TECH`). The last full-view Super Admin cannot be
+  limited. Simple-view home: "Welcome, <name>", no technical warnings; tiles and dashboard boxes link only to allowed pages.
+
 ### Not done yet / ideas for next sessions
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
@@ -262,6 +270,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-11-30 · v1.15.0 · Owner view: extra Super Admin with a simple, business-only view chosen by the main Super Admin.
 - 2026-11-30 · v1.14.1 · Learn office network for 15 minutes; allow IPv4 range from blocked list.
 - 2026-11-30 · v1.14.0 · Team privacy: HR and Deployment see only their own data and progress; Reception amounts hidden by default with an admin switch.
 - 2026-11-25 · v1.13.1 · Office network: IPv6 devices on the same Wi-Fi allowed, one-click allow from 'Could not check in', CDN warning.

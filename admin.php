@@ -45,6 +45,38 @@ if (is_post()) {
         flash('Notification sounds and icons saved. Everyone hears the new settings from their next alert.');
         redirect('admin.php?t=sounds');
     }
+    if ($t === 'owner') {
+        $superRole = (int)val('SELECT id FROM roles WHERE is_super=1 ORDER BY id LIMIT 1');
+        $fullLeft = function ($exceptId) use ($superRole) { return (int)val("SELECT COUNT(*) FROM users u JOIN roles r ON r.id=u.role_id WHERE r.is_super=1 AND u.active=1 AND (u.view_mods IS NULL OR u.view_mods='') AND u.id<>?", [$exceptId]); };
+        $mods = function () { return array_values(array_intersect(array_map('strval', (array)($_POST['mods'] ?? [])), array_keys($GLOBALS['MODS']))); };
+        if (p('do') === 'create') {
+            $name = trim(p('name')); $user = strtolower(trim(p('username'))); $pw = (string)($_POST['password'] ?? '');
+            if ($name === '' || !preg_match('/^[a-z0-9._-]{3,30}$/', $user)) flash('Enter a full name and a username (3–30 letters or numbers, no spaces).', 'bad');
+            elseif (val('SELECT id FROM users WHERE lower(username)=?', [$user])) flash('This username is already used.', 'bad');
+            elseif ($e = password_problem($pw)) flash($e, 'bad');
+            else {
+                $view = p('view') === 'full' ? null : json_encode(p('view') === 'simple' ? OWNER_PRESET : OWNER_PRESET);
+                $id = ins('users', ['username' => $user, 'name' => $name, 'email' => strtolower(trim(p('email'))) ?: null, 'role_id' => $superRole, 'team' => 'Management', 'password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'must_change' => 1, 'active' => 1, 'view_mods' => $view, 'created_at' => now()]);
+                audit('create', 'users', $id, null, ['username' => $user, 'role' => 'Super Admin', 'view' => $view ? 'simple' : 'full']);
+                flash(e($name) . ' can now sign in as <b>' . e($user) . '</b> with the password you chose (it must be changed at the first sign-in).' . ($view ? ' Simple view is on — choose the sections below.' : ''));
+                redirect('admin.php?t=owner' . ($view ? '&u=' . $id : ''));
+            }
+            redirect('admin.php?t=owner');
+        }
+        if (p('do') === 'view') {
+            $id = (int)p('uid'); $u = row('SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND r.is_super=1', [$id]);
+            if (!$u) { flash('Choose a Super Admin.', 'bad'); redirect('admin.php?t=owner'); }
+            $mode = p('mode');
+            $new = $mode === 'full' ? null : json_encode($mode === 'preset' ? OWNER_PRESET : $mods());
+            if ($new !== null && $fullLeft($id) < 1) { flash('At least one Super Admin must keep the full view (with settings), so the system can still be managed.', 'bad'); redirect('admin.php?t=owner&u=' . $id); }
+            if ($new !== null && $new === '[]') { flash('Tick at least one section.', 'bad'); redirect('admin.php?t=owner&u=' . $id); }
+            upd('users', $id, ['view_mods' => $new]);
+            audit('owner-view', 'users', $id, ['view_mods' => $u['view_mods']], ['view_mods' => $new]);
+            flash($new === null ? e($u['name']) . ' now has the full view.' : e($u['name']) . ' now sees only the ticked sections.');
+            redirect('admin.php?t=owner&u=' . $id);
+        }
+        redirect('admin.php?t=owner');
+    }
     if ($t === 'privacy') {
         $on = p('reception_money') === '1';
         set_setting('reception_money', $on ? '1' : '0'); audit('privacy-setting', 'settings', null, null, ['reception_money' => $on]);
@@ -102,8 +134,8 @@ if (is_post()) {
 
 page_start('Admin Control Centre', 'admin');
 page_head('Admin Control Centre', 'settings', 'Configure lists, custom fields, archive and restore, roles, settings and backups — no developer needed.');
-$tabs = ['options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
-$tabIcons = ['options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
+$tabs = ['owner' => 'Owner view', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
+$tabIcons = ['owner' => 'star', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
 echo '<nav class="tabs pro">';
 foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
 echo '</nav>';
@@ -182,6 +214,37 @@ if ($t === 'sounds') {
             . '<td><button type="button" class="btn ghost sm" data-say-input="vm_' . $k . '" data-clip-src="' . (is_file(ROOT . '/assets/voice/' . $k . '.mp3') ? 'assets/voice/' . $k . '.mp3' : '') . '" data-tail-tpl="' . e(VOICE_TAILS[$k] ?? '') . '">' . icon('volume', 14) . ' Listen</button></td></tr>';
     }
     echo '</tbody></table></div><div class="form-actions" style="padding:0 18px 16px"><button class="btn">' . icon('check', 15) . ' Save alert settings</button></div></form>';
+}
+if ($t === 'owner') {
+    $supers = rows('SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE r.is_super=1 ORDER BY u.id');
+    echo '<div class="alert info">' . icon('star', 15) . ' A <b>simple view</b> is for an owner or partner who is a Super Admin but does not need the technical pages. They see the dashboard, money, progress and the sections you tick — never settings, roles, the audit trail or other technical pages. You keep the full view.</div>';
+    echo '<div class="grid g2"><div class="card"><div class="card-h"><h3>' . icon('users', 17) . ' Super Admins</h3></div><div class="owner-list">';
+    foreach ($supers as $s) {
+        $v = $s['view_mods'] ? json_decode($s['view_mods'], true) : null;
+        echo '<a class="owner-row' . ((int)g('u') === (int)$s['id'] ? ' on' : '') . '" href="?t=owner&amp;u=' . (int)$s['id'] . '"><span class="avatar">' . e(strtoupper(substr($s['name'], 0, 1))) . '</span><span class="or-t"><b>' . e($s['name']) . ((int)$s['id'] === (int)me()['id'] ? ' <small class="muted">(you)</small>' : '') . '</b><small>@' . e($s['username']) . ' · ' . ($s['active'] ? 'active' : 'inactive') . '</small></span>'
+            . ($v ? '<span class="badge b-info">Simple view · ' . count($v) . ' sections</span>' : '<span class="badge b-ok">Full view</span>') . '</a>';
+    }
+    echo '</div></div>';
+    echo '<form method="post" action="?t=owner" class="card">' . csrf_field() . '<input type="hidden" name="do" value="create"><div class="card-h"><h3>' . icon('user-plus', 17) . ' Add another Super Admin</h3></div><div class="grid-form">'
+        . '<div class="fld"><label>Full name *</label><input name="name" required placeholder="For example: Madam Rehana"></div><div class="fld"><label>Username *</label><input name="username" required pattern="[A-Za-z0-9._-]{3,30}" placeholder="rehana"></div>'
+        . '<div class="fld"><label>Email</label><input type="email" name="email"></div><div class="fld"><label>Password *</label><input type="password" name="password" required minlength="10" autocomplete="new-password"><small class="muted">At least 10 characters. They change it at the first sign-in.</small></div>'
+        . '<div class="fld wide"><label>View</label><div class="seg"><label><input type="radio" name="view" value="simple" checked> Simple view (recommended)</label><label><input type="radio" name="view" value="full"> Full view (technical)</label></div></div></div>'
+        . '<div class="form-actions"><button class="btn">' . icon('user-plus', 15) . ' Create Super Admin</button></div></form></div>';
+    $sel = (int)g('u') ? row('SELECT u.* FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND r.is_super=1', [(int)g('u')]) : null;
+    if ($sel) {
+        $v = $sel['view_mods'] ? (json_decode($sel['view_mods'], true) ?: []) : null;
+        echo '<form method="post" action="?t=owner" class="card">' . csrf_field() . '<input type="hidden" name="do" value="view"><input type="hidden" name="uid" value="' . (int)$sel['id'] . '"><div class="card-h"><h3>' . icon('eye', 17) . ' What ' . e($sel['name']) . ' sees</h3>' . ($v === null ? badge('Full view') : '<span class="badge b-info">Simple view</span>') . '</div>'
+            . '<div class="action-bar" style="margin-bottom:14px"><button class="btn gold sm" name="mode" value="preset">' . icon('star', 14) . ' Use the owner set (recommended)</button><button class="btn ghost sm" name="mode" value="full" data-confirm-off>' . icon('settings', 14) . ' Give the full view</button></div>'
+            . '<p class="muted small">Or tick exactly what to show, then press Save. Dashboard, search, notifications and announcements are always there. Technical pages are marked.</p><div class="owner-areas">';
+        $by = []; foreach ($GLOBALS['MODS'] as $k => $m) if ($m['menu'] && !in_array($k, SIMPLE_ALWAYS, true)) $by[$m['area']][$k] = $m;
+        foreach (AREAS as $area) {
+            if (empty($by[$area])) continue;
+            echo '<div class="oa"><h4>' . e($area) . '</h4>';
+            foreach ($by[$area] as $k => $m) echo '<label class="check"><input type="checkbox" name="mods[]" value="' . e($k) . '"' . (($v === null && !in_array($k, OWNER_TECH, true)) || ($v !== null && in_array($k, $v, true)) ? ' checked' : '') . '> ' . icon($m['icon'], 14) . ' ' . e($m['label']) . (in_array($k, OWNER_TECH, true) ? ' <span class="badge b-muted">technical</span>' : '') . '</label>';
+            echo '</div>';
+        }
+        echo '</div><div class="form-actions"><button class="btn" name="mode" value="custom">' . icon('check', 15) . ' Save — show only the ticked sections</button></div></form>';
+    }
 }
 if ($t === 'privacy') {
     $rm = setting('reception_money', '0') === '1';

@@ -24,13 +24,27 @@ function me()
     return $u;
 }
 function is_super() { $u = me(); return $u && (int)$u['is_super'] === 1; }
+/** Owner (simple) view: a Super Admin who sees only the sections ticked for them. null = full view. */
+function simple_view()
+{
+    $u = me();
+    if (!$u || (int)$u['is_super'] !== 1 || empty($u['view_mods'])) return null;
+    $v = json_decode((string)$u['view_mods'], true);
+    return is_array($v) ? $v : null;
+}
+/** Always available in the simple view. */
+const SIMPLE_ALWAYS = ['dashboard', 'search', 'notifications', 'news', 'mydash'];
+/** Technical pages (never in the owner set). */
+const OWNER_TECH = ['admin', 'settings', 'staff', 'audit', 'forms', 'cms', 'media', 'kb', 'support', 'email', 'it', 'accounting', 'erp', 'pos', 'projects', 'selfservice', 'messenger', 'chat'];
+/** The recommended owner set: money, progress, teams and people. */
+const OWNER_PRESET = ['reports', 'attendance', 'dailyreport', 'office', 'finance', 'invoices', 'reception', 'candidates', 'deployment', 'inside', 'fees', 'recruitment', 'outside', 'outside_ops', 'travel', 'paybook', 'marketing', 'crm', 'hrm', 'goals', 'calendar', 'meetings'];
 
 /** Can the current user open a module (and optionally perform an action in it)? */
 function can($mod, $act = null)
 {
     $u = me();
     if (!$u) return false;
-    if (is_super()) return true;
+    if (is_super()) { $sv = simple_view(); return $sv === null || in_array($mod, $sv, true) || in_array($mod, SIMPLE_ALWAYS, true); }
     if (in_array($mod, SUPER_ONLY, true)) return false;
     if ($act === null && in_array($mod, PERSONAL_MODULES, true)) return true;
     if (!in_array($mod, $u['mods'], true) && !in_array($mod, PERSONAL_MODULES, true)) return false;

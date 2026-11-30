@@ -852,6 +852,7 @@ function staff_work_panel()
         $done = (bool)val('SELECT id FROM daily_reports WHERE user_id=? AND report_date=? AND archived=0', [$uid, today()]);
         $t[] = $tile($done ? 'Daily report submitted' : 'Submit today\'s report', null, $done ? 'You can still update it today' : 'What you did today, numbers and plan for tomorrow', 'clipboard', $done ? 'green' : 'amber', 'dailyreport.php');
     }
+    $t = array_values(array_filter($t, function ($x) { $m = preg_replace('/\.php.*$/', '', basename((string)$x['href'])); return !isset($GLOBALS['MODS'][$m]) || can($m); }));
     if (!$t) return;
     echo '<div class="work-head"><h3>' . icon('zap', 17) . ' ' . (is_super() ? 'Today at a glance' : 'Your work today') . '</h3><span class="muted small">Press a box to start</span></div><div class="work-tiles">';
     foreach ($t as $i => $x) echo '<a class="wtile t-' . e($x['tone']) . ($x['action'] ? ' act' : '') . ($x['n'] ? ' has' : '') . '" style="--d:' . ($i * 60) . 'ms" href="' . e($x['href']) . '"><span class="wt-ico">' . icon($x['icon'], 24) . '</span><span class="wt-b">'

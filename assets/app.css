@@ -754,3 +754,8 @@ input.autofilled, select.autofilled, textarea.autofilled { background: color-mix
 .learn-box { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; border: 1.5px dashed color-mix(in srgb, var(--gold) 60%, transparent) !important; }
 .learn-box.on { background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, var(--surface)), var(--surface)) padding-box, var(--card-edge) border-box; animation: livePulse 2s infinite; }
 .learn-box .lb-t { flex: 1; min-width: 240px; display: grid; gap: 4px; } .learn-box .lb-t b { color: var(--ink); display: flex; gap: 6px; align-items: center; } .learn-box small { color: var(--body); font-size: 12.5px; } .learn-box form { margin: 0; }
+/* owner view */
+.owner-list { display: grid; gap: 8px; } .owner-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); color: var(--body); text-decoration: none !important; transition: border-color .15s, background .15s; }
+.owner-row:hover, .owner-row.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 5%, var(--surface)); } .or-t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .or-t b { color: var(--ink); } .or-t small { color: var(--muted); font-size: 12px; }
+.owner-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; } .oa { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--surface-2); display: grid; gap: 6px; align-content: start; } .oa h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.hero-sub { position: relative; z-index: 1; margin: 6px 0 0; color: #dbe4ff; }
