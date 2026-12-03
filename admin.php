@@ -104,6 +104,15 @@ if (is_post()) {
         }
         redirect('admin.php?t=owner');
     }
+    if ($t === 'travel') {
+        $b = travel_brand();
+        foreach (['name' => 80, 'address' => 200, 'phone' => 60, 'email' => 120, 'website' => 120, 'trn' => 40, 'prefix' => 20, 'note' => 300, 'bank' => 600] as $k => $max) $b[$k] = mb_substr(trim((string)p($k)), 0, $max);
+        if ($b['name'] === '') $b['name'] = 'RH Travel & Tours';
+        if ($b['email'] !== '' && !filter_var($b['email'], FILTER_VALIDATE_EMAIL)) { flash('The email address is not valid.', 'bad'); redirect('admin.php?t=travel'); }
+        $b['digits'] = max(1, min(8, (int)p('digits') ?: 5)); $b['next'] = max(1, (int)p('next'));
+        set_setting('travel_brand', json_encode($b)); audit('travel-invoice-settings', 'settings', null, null, $b);
+        flash('Travel invoice details saved. New invoices use them straight away.'); redirect('admin.php?t=travel');
+    }
     if ($t === 'privacy') {
         $on = p('reception_money') === '1';
         set_setting('reception_money', $on ? '1' : '0'); audit('privacy-setting', 'settings', null, null, ['reception_money' => $on]);
@@ -161,8 +170,8 @@ if (is_post()) {
 
 page_start('Admin Control Centre', 'admin');
 page_head('Admin Control Centre', 'settings', 'Configure lists, custom fields, archive and restore, roles, settings and backups — no developer needed.');
-$tabs = ['owner' => 'Owner view', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
-$tabIcons = ['owner' => 'star', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
+$tabs = ['owner' => 'Owner view', 'travel' => 'Travel invoice', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
+$tabIcons = ['owner' => 'star', 'travel' => 'plane', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
 echo '<nav class="tabs pro">';
 foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
 echo '</nav>';
@@ -284,6 +293,17 @@ if ($t === 'owner') {
         }
         echo '</div><div class="form-actions"><button class="btn" name="mode" value="custom">' . icon('check', 15) . ' Save — show only the ticked sections</button></div></form>';
     }
+}
+if ($t === 'travel') {
+    $b = travel_brand(); $f = function ($k, $l, $ph = '', $type = 'text') use ($b) { return '<div class="fld"><label>' . $l . '</label><input type="' . $type . '" name="' . $k . '" value="' . e($b[$k]) . '" placeholder="' . e($ph) . '"></div>'; };
+    $last = (string)val("SELECT invoice_no FROM travel_bookings WHERE invoice_no IS NOT NULL AND invoice_no<>'' ORDER BY id DESC LIMIT 1");
+    echo '<div class="alert info">' . icon('plane', 15) . ' Travel invoices are printed with these details (not the main company). Example of the next number: <b class="ref">' . e($b['prefix'] . str_pad((string)$b['next'], max(1, (int)$b['digits']), '0', STR_PAD_LEFT)) . '</b>' . ($last ? ' · last invoice made: <b class="ref">' . e($last) . '</b>' : '') . '</div>';
+    echo '<form method="post" action="?t=travel" class="card">' . csrf_field() . '<div class="card-h"><h3>' . icon('plane', 17) . ' RH Travel &amp; Tours — invoice details</h3></div><div class="grid-form">'
+        . $f('name', 'Business name *', 'RH Travel & Tours') . $f('phone', 'Phone', '+971 …') . $f('email', 'Email', 'travel@…', 'email') . $f('website', 'Website', 'www.…') . '<div class="fld wide"><label>Address</label><input name="address" value="' . e($b['address']) . '"></div>' . $f('trn', 'TRN / VAT number (optional)')
+        . '</div><h4 style="margin:18px 0 8px">' . icon('file-text', 15) . ' Invoice numbers</h4><div class="grid-form">' . $f('prefix', 'Prefix', 'RHT-INV-') . '<div class="fld"><label>Digits</label><input type="number" name="digits" min="1" max="8" value="' . (int)$b['digits'] . '"></div>'
+        . '<div class="fld"><label>Next invoice number</label><input type="number" name="next" min="1" value="' . (int)$b['next'] . '"><small class="muted">If paper invoices already reached 250, enter 251. A number already used is skipped automatically.</small></div></div>'
+        . '<h4 style="margin:18px 0 8px">' . icon('dollar', 15) . ' Printed at the bottom</h4><div class="grid-form"><div class="fld wide"><label>Payment details (bank, IBAN…)</label><textarea name="bank" rows="3">' . e($b['bank']) . '</textarea></div><div class="fld wide"><label>Thank-you note</label><input name="note" value="' . e($b['note']) . '"></div></div>'
+        . '<div class="form-actions"><button class="btn">' . icon('check', 15) . ' Save travel invoice details</button></div></form>';
 }
 if ($t === 'privacy') {
     $rm = setting('reception_money', '0') === '1';

@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.16.0 (3 Dec 2026)
+## Current version: 1.17.0 (3 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -276,6 +276,14 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   goes", profit by item. **Prints** (`travel_print.php?id=&kind=client|internal`): client statement (no costs) and internal costing
   sheet with profit; travel module permission required.
 
+- **v1.17** (3 Dec): **RH Travel & Tours invoices** — Admin Control Centre → **Travel invoice** (setting `travel_brand`: name, address,
+  phone, email, website, TRN, invoice prefix/digits/next number, payment details, thank-you note; `travel_brand()`,
+  `travel_invoice_number()` skips numbers already used). Booking → **Create invoice** (hidden action `invoice`; number given once,
+  `invoice_no`, `invoice_date`) → `travel_print.php?kind=invoice` ("Tax invoice" when VAT is present). Client statement and internal
+  sheet also use the travel details. Bookings tab renamed **Clients & invoices** (Invoice column); booking field client email.
+  Costing lines have **To buy / Bought** (`travel_items.bought`, action `buyitem`); dashboard list "To buy (tickets, visas, hotels…)".
+  Travel dashboard and Travel team home: "New client / invoice" tile.
+
 ### Not done yet / ideas for next sessions
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
@@ -285,6 +293,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-03 · v1.17.0 · RH Travel & Tours invoices with own details and numbers, purchase status per line, New client / invoice shortcuts.
 - 2026-12-03 · v1.16.0 · Travel costing sheet per booking with VAT and card charges, automatic profit, charts and printable statements.
 - 2026-11-30 · v1.15.1 · Manage another Super Admin: change password, pause, delete; old sessions end after a password change.
 - 2026-11-30 · v1.15.0 · Owner view: extra Super Admin with a simple, business-only view chosen by the main Super Admin.

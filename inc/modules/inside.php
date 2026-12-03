@@ -835,6 +835,7 @@ function staff_work_panel()
         if (can('candidates', 'add')) $t[] = $tile('Add new candidate', null, 'Upload or scan the CV', 'user-plus', 'violet', 'candidates.php?t=all&a=new', true);
     }
     if (!is_super() && can('travel') && !can('reception') && !can('candidates', 'approve')) {
+        $t[] = $tile('New client / invoice', null, 'Client, package, what we buy, payment and the invoice', 'file-text', 'green', 'travel.php?t=bookings&a=new', true);
         $t[] = $tile('Add new lead', null, 'A customer called, visited or sent a message', 'user-plus', 'blue', 'travel.php?t=enquiries&a=new', true);
         $t[] = $tile('Leads today', (int)val('SELECT COUNT(*) FROM travel_enquiries WHERE archived=0 AND date(created_at)=?', [today()]), 'New enquiries received today', 'phone', 'blue', 'travel.php?t=enquiries');
         $t[] = $tile('Follow-ups due', (int)val("SELECT COUNT(*) FROM travel_enquiries WHERE archived=0 AND status NOT IN ('Booked','Lost') AND follow_up IS NOT NULL AND follow_up<=?", [today()]), 'Call these customers today', 'clock', 'amber', 'travel.php');

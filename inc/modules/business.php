@@ -336,13 +336,14 @@ ent('travel_bookings', ['notify_new' => [null], 'label' => 'Bookings', 'one' => 
     'fields' => ['customer' => ['Customer', 'text', 'req'], 'phone' => ['Phone', 'phone'], 'whatsapp' => ['WhatsApp', 'phone', 'more'], 'nationality' => ['Nationality', 'opt:nationalities'],
         'service' => ['Service', 'opt:travel_services', 'req'], 'package_id' => ['Package', 'ref:travel_packages'], 'enquiry_id' => ['Lead', 'ref:travel_enquiries', 'norel' => true],
         'purpose' => ['Purpose of travel', 'text', 'more'], 'destination' => ['Destination / route', 'text'], 'travel_date' => ['Travel date', 'date', 'req'], 'return_date' => ['Return date', 'date', 'more'], 'pax' => ['Travellers', 'int', 'default' => 1],
+        'email' => ['Client email', 'email', 'more'], 'invoice_no' => ['Invoice number', 'text', 'hide'], 'invoice_date' => ['Invoice date', 'date', 'hide'],
         'booking_ref' => ['Booking / PNR reference', 'text'], 'details' => ['Flight / hotel details', 'textarea', 'more'],
         'sale_price' => ['Total selling price', 'money', 'req', 'help' => 'When the costing sheet has lines, this is filled in automatically.'], 'supplier' => ['Supplier', 'text'], 'supplier_cost' => ['Supplier cost', 'money', 'help' => 'Filled in automatically from the costing sheet.'], 'other_costs' => ['Other costs (visa fees, transport…)', 'money'],
         'card_fee' => ['Card / bank transaction charges (optional)', 'money'], 'vat_amount' => ['VAT included in the price', 'money', 'hide'],
         'handled_by' => ['Handled by', 'user'], 'status' => $S('Confirmed|In Progress|Completed|Travelled|Cancelled')],
     'list' => ['ref_no', 'customer', 'service', 'destination', 'travel_date', 'sale_price', 'status'], 'filters' => ['status', 'service', 'handled_by'],
     'before_save' => function (&$d, $old) { if (!$old && empty($d['handled_by']) && me()) $d['handled_by'] = me()['id']; return null; },
-    'cols' => ['Margin' => function ($r) { $m = travel_money($r)['margin']; return '<b style="color:' . ($m >= 0 ? 'var(--ok)' : 'var(--bad)') . '">' . money($m) . '</b>'; }, 'Customer owes' => function ($r) { $o = $r['sale_price'] - paid_total('travel_bookings', $r['id']); return $o > 0.004 ? '<span style="color:var(--bad)">' . money($o) . '</span>' : badge('Paid'); }],
+    'cols' => ['Invoice' => function ($r) { return $r['invoice_no'] ? '<span class="ref">' . e($r['invoice_no']) . '</span>' : '<span class="muted">—</span>'; }, 'Margin' => function ($r) { $m = travel_money($r)['margin']; return '<b style="color:' . ($m >= 0 ? 'var(--ok)' : 'var(--bad)') . '">' . money($m) . '</b>'; }, 'Customer owes' => function ($r) { $o = $r['sale_price'] - paid_total('travel_bookings', $r['id']); return $o > 0.004 ? '<span style="color:var(--bad)">' . money($o) . '</span>' : badge('Paid'); }],
     'view' => function ($r) { travel_booking_card($r); },
     'view_after' => function ($r, $mod, $base) { payments_panel('travel_bookings', $r['id'], $mod, $base); },
     'after_save' => function ($id, $d, $old) { travel_sync_totals($id); },
@@ -357,6 +358,23 @@ ent('travel_bookings', ['notify_new' => [null], 'label' => 'Bookings', 'one' => 
             travel_sync_totals($r['id']);
             return ['msg' => 'Line added. Totals and profit are updated.', 'go' => ent_url('travel_bookings', $r['id']) . '#sheet'];
         }],
+        'invoice' => ['label' => 'Invoice', 'icon' => 'file-text', 'perm' => 'add', 'hidden' => true, 'form' => function ($r) {}, 'do' => function ($r) {
+            if (!$r['invoice_no']) {
+                if (!(float)$r['sale_price']) return 'Add the lines (or the selling price) before making the invoice.';
+                $no = travel_invoice_number();
+                upd('travel_bookings', $r['id'], ['invoice_no' => $no, 'invoice_date' => today(), 'updated_at' => now()]);
+                audit('invoice', 'travel_bookings', $r['id'], null, ['invoice_no' => $no]);
+            }
+            return ['msg' => 'Invoice ready.', 'go' => 'travel_print.php?id=' . (int)$r['id'] . '&kind=invoice'];
+        }],
+        'buyitem' => ['label' => 'Purchase', 'icon' => 'check', 'perm' => 'edit', 'hidden' => true, 'form' => function ($r) {}, 'do' => function ($r) {
+            $it = row('SELECT * FROM travel_items WHERE id=? AND booking_id=? AND archived=0', [(int)p('item'), $r['id']]);
+            if (!$it) return 'Line not found.';
+            $to = $it['bought'] === 'Bought' ? 'To buy' : 'Bought';
+            upd('travel_items', $it['id'], ['bought' => $to, 'bought_at' => $to === 'Bought' ? now() : null, 'updated_at' => now()]);
+            audit('purchase', 'travel_items', $it['id'], ['bought' => $it['bought']], ['bought' => $to]);
+            return ['msg' => $to === 'Bought' ? 'Marked as bought.' : 'Marked as still to buy.', 'go' => ent_url('travel_bookings', $r['id']) . '#sheet'];
+        }],
         'delitem' => ['label' => 'Remove line', 'icon' => 'trash', 'perm' => 'edit', 'hidden' => true, 'form' => function ($r) {}, 'do' => function ($r) {
             $it = row('SELECT * FROM travel_items WHERE id=? AND booking_id=? AND archived=0', [(int)p('item'), $r['id']]);
             if (!$it) return 'Line not found.';
@@ -367,8 +385,28 @@ ent('travel_bookings', ['notify_new' => [null], 'label' => 'Bookings', 'one' => 
         }]]]);
 ent('travel_items', ['label' => 'Costing lines', 'one' => 'Costing line', 'title' => 'description', 'icon' => 'list', 'related' => false,
     'fields' => ['booking_id' => ['Booking', 'ref:travel_bookings', 'req'], 'item_type' => ['Item', 'opt:travel_item_types', 'req'], 'description' => ['Description', 'text', 'req'], 'qty' => ['Quantity', 'money', 'default' => 1],
-        'sale_price' => ['Client price (each)', 'money'], 'cost_price' => ['Our cost (each)', 'money'], 'vat_pct' => ['VAT %', 'money'], 'supplier' => ['Supplier', 'text']],
+        'sale_price' => ['Client price (each)', 'money'], 'cost_price' => ['Our cost (each)', 'money'], 'vat_pct' => ['VAT %', 'money'], 'supplier' => ['Supplier', 'text'],
+        'bought' => ['Purchase', 'enum:To buy|Bought', 'default' => 'To buy'], 'bought_at' => ['Bought on', 'datetime']],
     'list' => ['booking_id', 'item_type', 'description', 'qty', 'sale_price', 'cost_price']]);
+/** RH Travel & Tours details printed on invoices (Admin Control Centre → Travel invoice). */
+function travel_brand()
+{
+    $b = json_decode((string)setting('travel_brand', ''), true) ?: [];
+    return $b + ['name' => 'RH Travel & Tours', 'address' => (string)setting('company_address', 'Dubai, United Arab Emirates'), 'phone' => '', 'email' => '', 'website' => '', 'trn' => '', 'prefix' => 'RHT-INV-', 'digits' => 5, 'next' => 1, 'note' => 'Thank you for travelling with RH Travel & Tours.', 'bank' => ''];
+}
+/** Next invoice number, saved straight away so two invoices never share a number. */
+function travel_invoice_number()
+{
+    db()->beginTransaction();
+    try {
+        $b = travel_brand(); $n = max(1, (int)$b['next']);
+        while (val('SELECT id FROM travel_bookings WHERE invoice_no=?', [$b['prefix'] . str_pad((string)$n, max(1, (int)$b['digits']), '0', STR_PAD_LEFT)])) $n++;
+        $no = $b['prefix'] . str_pad((string)$n, max(1, (int)$b['digits']), '0', STR_PAD_LEFT);
+        $b['next'] = $n + 1; set_setting('travel_brand', json_encode($b));
+        db()->commit();
+    } catch (Exception $e) { db()->rollBack(); throw $e; }
+    return $no;
+}
 /** One costing line: client amount (before VAT), VAT, our cost, profit. */
 function travel_line($it)
 {
@@ -400,15 +438,16 @@ function travel_booking_card($r)
     $act = function ($a) use ($r) { return e('travel.php?t=bookings&a=act&id=' . (int)$r['id'] . '&act=' . $a); };
     echo '<div class="stats">' . stat_tile('Client pays (total)', money($m['sale']), 'tag', 'brand') . stat_tile('Our total cost', money($m['cost']), 'card', 'warn') . ($m['vat'] ? stat_tile('VAT (not ours)', money($m['vat']), 'percent', 'info') : '') . stat_tile('Profit · ' . $pct . '%', money($m['margin']), 'award', $m['margin'] >= 0 ? 'ok' : 'bad') . '</div>';
     // costing sheet
-    echo '<div class="card" id="sheet"><div class="card-h"><h3>' . icon('list', 17) . ' Costing sheet · ' . e($r['customer']) . '</h3><div class="action-bar"><a class="btn ghost sm" target="_blank" rel="noopener" href="travel_print.php?id=' . (int)$r['id'] . '&amp;kind=client">' . icon('printer', 14) . ' Client statement</a><a class="btn ghost sm" target="_blank" rel="noopener" href="travel_print.php?id=' . (int)$r['id'] . '&amp;kind=internal">' . icon('printer', 14) . ' Internal sheet (with profit)</a></div></div>';
+    echo '<div class="card" id="sheet"><div class="card-h"><h3>' . icon('list', 17) . ' Costing sheet · ' . e($r['customer']) . '</h3><div class="action-bar">' . ($r['invoice_no'] ? '<a class="btn sm" target="_blank" rel="noopener" href="travel_print.php?id=' . (int)$r['id'] . '&amp;kind=invoice">' . icon('file-text', 14) . ' Invoice ' . e($r['invoice_no']) . '</a>' : (can('travel', 'add') ? '<form method="post" action="' . $act('invoice') . '" style="display:inline">' . csrf_field() . '<button class="btn sm">' . icon('file-text', 14) . ' Create invoice</button></form>' : '')) . '<a class="btn ghost sm" target="_blank" rel="noopener" href="travel_print.php?id=' . (int)$r['id'] . '&amp;kind=client">' . icon('printer', 14) . ' Client statement</a><a class="btn ghost sm" target="_blank" rel="noopener" href="travel_print.php?id=' . (int)$r['id'] . '&amp;kind=internal">' . icon('printer', 14) . ' Internal sheet (with profit)</a></div></div>';
     $rows = []; $tot = ['net' => 0, 'vat' => 0, 'total' => 0, 'cost' => 0, 'profit' => 0];
     foreach ($items as $it) {
         $l = travel_line($it); foreach ($tot as $k => $v) $tot[$k] += $l[$k];
         $rows[] = ['<b>' . e($it['item_type']) . '</b><br><small class="muted">' . e($it['description']) . ($it['supplier'] ? ' · ' . e($it['supplier']) : '') . '</small>', '<span class="num">' . rtrim(rtrim(number_format((float)$it['qty'], 2), '0'), '.') . '</span>', money($it['sale_price']), $l['vat'] ? money($l['vat']) . ' <small class="muted">(' . (float)$it['vat_pct'] . '%)</small>' : '—', '<b>' . money($l['total']) . '</b>', money($l['cost']), '<b style="color:' . ($l['profit'] >= 0 ? 'var(--ok)' : 'var(--bad)') . '">' . money($l['profit']) . '</b>',
+            ($it['bought'] === 'Bought' ? '<span class="badge b-ok">Bought</span>' : '<span class="badge b-warn">To buy</span>') . (can('travel', 'edit') ? '<form method="post" action="' . $act('buyitem') . '" style="display:inline">' . csrf_field() . '<input type="hidden" name="item" value="' . (int)$it['id'] . '"><button class="btn ghost sm" style="margin-left:4px">' . ($it['bought'] === 'Bought' ? 'Undo' : icon('check', 13) . ' Bought') . '</button></form>' : ''),
             can('travel', 'edit') ? '<form method="post" action="' . $act('delitem') . '" data-confirm="Remove this line?">' . csrf_field() . '<input type="hidden" name="item" value="' . (int)$it['id'] . '"><button class="btn ghost sm danger" title="Remove">' . icon('trash', 13) . '</button></form>' : ''];
     }
-    if ($items) $rows[] = ['<b>Total</b>', '', '', $tot['vat'] ? '<b>' . money($tot['vat']) . '</b>' : '—', '<b>' . money($tot['total']) . '</b>', '<b>' . money($tot['cost']) . '</b>', '<b style="color:var(--ok)">' . money($tot['profit']) . '</b>', ''];
-    echo simple_table(['Item', 'Qty', 'Client price (each)', 'VAT', 'Client total', 'Our cost', 'Profit', ''], $rows, 'No lines yet. Add each part of the deal below — ticket, hotel, visa, car… The totals and profit are worked out for you.');
+    if ($items) $rows[] = ['<b>Total</b>', '', '', $tot['vat'] ? '<b>' . money($tot['vat']) . '</b>' : '—', '<b>' . money($tot['total']) . '</b>', '<b>' . money($tot['cost']) . '</b>', '<b style="color:var(--ok)">' . money($tot['profit']) . '</b>', '', ''];
+    echo simple_table(['Item', 'Qty', 'Client price (each)', 'VAT', 'Client total', 'Our cost', 'Profit', 'Purchase', ''], $rows, 'No lines yet. Add each part of the deal below — ticket, hotel, visa, car… The totals and profit are worked out for you.');
     if (can('travel', 'edit') && $r['status'] !== 'Cancelled') {
         echo '<form method="post" action="' . $act('additem') . '" class="sheet-add">' . csrf_field() . '<h4>' . icon('plus', 15) . ' Add a line</h4><div class="grid-form">'
             . '<div class="fld"><label>Item *</label><select name="item_type" required><option value="">— Select —</option>' . implode('', array_map(function ($o) { return '<option>' . e($o) . '</option>'; }, options('travel_item_types'))) . '</select></div>'
@@ -485,6 +524,7 @@ function travel_dashboard($base)
     $due = rows("SELECT * FROM travel_enquiries WHERE archived=0 AND status NOT IN ('Booked','Lost') AND follow_up IS NOT NULL AND follow_up<=? ORDER BY follow_up LIMIT 8", [today()]);
     echo '<div class="work-head"><h3>' . icon('zap', 17) . ' Today</h3><span class="muted small">' . e(dfmt(today())) . '</span></div><div class="work-tiles">'
         . '<a class="wtile act" href="travel.php?t=enquiries&amp;a=new"><span class="wt-ico">' . icon('user-plus', 24) . '</span><span class="wt-b"><span class="wt-l">Add new lead</span><small>Customer called, visited or sent a message</small></span><span class="wt-go">' . icon('arrow-right', 18) . '</span></a>'
+        . '<a class="wtile act" href="travel.php?t=bookings&amp;a=new" style="background:linear-gradient(135deg,#1faa59,#128c7e) padding-box,linear-gradient(135deg,#1faa59,#128c7e) border-box"><span class="wt-ico">' . icon('file-text', 24) . '</span><span class="wt-b"><span class="wt-l">New client / invoice</span><small>Client, package, what we buy, payment and invoice</small></span><span class="wt-go">' . icon('arrow-right', 18) . '</span></a>'
         . '<a class="wtile t-blue' . ($t['leads'] ? ' has' : '') . '" href="travel.php?t=enquiries"><span class="wt-ico">' . icon('phone', 24) . '</span><span class="wt-b"><b class="wt-n">' . $t['leads'] . '</b><span class="wt-l">Leads today</span><small>New enquiries received today</small></span><span class="wt-go">' . icon('arrow-right', 18) . '</span></a>'
         . '<a class="wtile t-green' . ($t['booked'] ? ' has' : '') . '" href="travel.php?t=bookings"><span class="wt-ico">' . icon('check-circle', 24) . '</span><span class="wt-b"><b class="wt-n">' . $t['booked'] . '</b><span class="wt-l">Deals done today</span><small>' . money($t['sale']) . ' sold · margin ' . money($t['margin']) . '</small></span><span class="wt-go">' . icon('arrow-right', 18) . '</span></a>'
         . '<a class="wtile t-amber' . ($due ? ' has' : '') . '" href="travel.php?t=enquiries&amp;status=Under+Discussion"><span class="wt-ico">' . icon('clock', 24) . '</span><span class="wt-b"><b class="wt-n">' . count($due) . '</b><span class="wt-l">Follow-ups due</span><small>Call these customers today</small></span><span class="wt-go">' . icon('arrow-right', 18) . '</span></a></div>';
@@ -500,6 +540,10 @@ function travel_dashboard($base)
     $dy = []; foreach (array_reverse($f['days'], true) as $d => $x) $dy[] = ['<b>' . e(dfmt($d)) . '</b>', (int)($x['leads'] ?? 0), (int)($x['booked'] ?? 0), money($x['sale'] ?? 0), money($x['cost'] ?? 0), '<b>' . money($x['margin'] ?? 0) . '</b>'];
     echo '<div class="grid g2"><div class="card"><div class="card-h"><h3>' . icon('calendar', 17) . ' Day by day</h3></div>' . simple_table(['Date', 'Leads', 'Deals', 'Sales', 'Cost', 'Margin'], $dy, 'Nothing in this period.') . '</div>';
     echo '<div class="card"><div class="card-h"><h3>' . icon('target', 17) . ' Lead stages</h3></div>' . chart_donut($f['stage']) . '<h4 style="margin:16px 0 6px">Top nationalities</h4>' . chart_bars(array_slice($f['nat'], 0, 6, true)) . '</div></div>';
+    $buy = rows("SELECT i.*, b.customer, b.ref_no AS bref, b.travel_date FROM travel_items i JOIN travel_bookings b ON b.id=i.booking_id WHERE i.archived=0 AND b.archived=0 AND b.status<>'Cancelled' AND (i.bought IS NULL OR i.bought='To buy') ORDER BY b.travel_date LIMIT 30");
+    card_open(icon('cart', 17) . ' To buy (tickets, visas, hotels…) <span class="count">' . count($buy) . '</span>', '<span class="muted small">Mark them "Bought" on the booking once purchased</span>');
+    echo simple_table(['Client', 'Item', 'Our cost', 'Supplier', 'Travel date'], array_map(function ($i) { $l = travel_line($i); return ['<b>' . e($i['customer']) . '</b> <small class="ref">' . e($i['bref']) . '</small>', e($i['item_type']) . '<br><small class="muted">' . e($i['description']) . '</small>', money($l['cost']), e($i['supplier'] ?: '—'), e(dfmt($i['travel_date']))]; }, $buy), 'Nothing left to buy.', array_map(function ($i) { return ent_url('travel_bookings', $i['booking_id']) . '#sheet'; }, $buy));
+    card_close();
     card_open(icon('clock', 17) . ' Follow-ups due <span class="count">' . count($due) . '</span>');
     echo simple_table(['Lead', 'Service', 'Stage', 'Follow-up', 'Phone'], array_map(function ($l) { return ['<b>' . e($l['name']) . '</b> <small class="ref">' . e($l['ref_no']) . '</small>', e($l['service']), badge($l['status']), '<span style="color:' . ($l['follow_up'] < today() ? 'var(--bad)' : 'var(--warn)') . ';font-weight:700">' . e(dfmt($l['follow_up'])) . '</span>', e($l['phone'])]; }, $due), 'No follow-ups due. Well done.', array_map(function ($l) { return ent_url('travel_enquiries', $l['id']); }, $due));
     card_close();
@@ -514,7 +558,7 @@ mod('travel', ['label' => 'Travel & Tour', 'icon' => 'plane', 'area' => 'Travel 
         foreach (rows('SELECT * FROM travel_enquiries WHERE archived=0 AND date(created_at) BETWEEN ? AND ? ORDER BY id', [$from, $to]) as $l) $data[] = [$l['ref_no'], substr($l['created_at'], 0, 10), $l['name'], $l['phone'], $l['nationality'], $l['service'], $l['destination'], $l['travel_date'], $l['pax'], $l['status'], '', '', '', '', '', '', user_name($l['assigned_to'])];
         csv_out('travel-' . $from . '-to-' . $to . '.csv', ['Number', 'Date', 'Customer', 'Phone', 'Nationality', 'Service', 'Destination', 'Travel date', 'Travellers', 'Status / stage', 'Sales', 'Our cost', 'Margin', 'Received', 'Paid out', 'Customer owes', 'Handled by'], $data, 'travel_bookings');
     }, 'fn' => function ($base, $mod) { travel_dashboard($base); }],
-        'enquiries' => 'travel_enquiries', 'bookings' => 'travel_bookings', 'packages' => 'travel_packages', 'quotations' => 'travel_quotations', 'support' => 'travel_support']]);
+        'enquiries' => 'travel_enquiries', 'bookings' => ['ent' => 'travel_bookings', 'label' => 'Clients & invoices', 'icon' => 'file-text'], 'packages' => 'travel_packages', 'quotations' => 'travel_quotations', 'support' => 'travel_support']]);
 
 // ================================================================ Marriage Paybook
 ent('paybook_files', ['notify_new' => [null], 'label' => 'Paybook Files', 'one' => 'Paybook file', 'prefix' => 'PB', 'title' => 'client_name', 'title_ref' => true, 'icon' => 'heart', 'financial' => true,

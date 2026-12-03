@@ -5,12 +5,15 @@ require_module('travel');
 $b = row('SELECT * FROM travel_bookings WHERE id=? AND archived=0', [(int)g('id')]);
 if (!$b) { http_response_code(404); exit('Booking not found.'); }
 $internal = g('kind') === 'internal';
-audit('print', 'travel_bookings', $b['id'], null, ['kind' => $internal ? 'internal' : 'client']);
+$invoice = g('kind') === 'invoice';
+if ($invoice && !$b['invoice_no']) { redirect(ent_url('travel_bookings', $b['id'])); }
+$brand = travel_brand();
+audit('print', 'travel_bookings', $b['id'], null, ['kind' => $internal ? 'internal' : ($invoice ? 'invoice' : 'client')]);
 $items = rows('SELECT * FROM travel_items WHERE booking_id=? AND archived=0 ORDER BY id', [$b['id']]);
 $m = travel_money($b); $net = $m['sale'] - $m['vat'];
 $cur = setting('currency', 'AED');
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e(($internal ? 'Costing sheet ' : 'Statement ') . $b['ref_no']) ?></title>
+<title><?= e($invoice ? 'Invoice ' . $b['invoice_no'] : (($internal ? 'Costing sheet ' : 'Statement ') . $b['ref_no'])) ?></title>
 <style>
 body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f1a3a;margin:0;background:#eef1f7}
 .page{max-width:820px;margin:24px auto;background:#fff;padding:36px 40px;border-radius:14px;box-shadow:0 10px 30px -18px rgba(15,26,58,.4)}
@@ -27,10 +30,10 @@ td.n,th.n{text-align:right;white-space:nowrap}tr.t td{font-weight:700;border-top
 </style></head><body>
 <div class="bar"><button type="button" id="pr">Print / Save as PDF</button></div>
 <div class="page">
-<div class="top"><div class="co"><img src="assets/img/rh-mark.png" alt=""><div><b><?= e(setting('company_name', 'RH Business Solutions & Marketing Management')) ?></b><small><?= e(setting('company_address', 'Dubai, United Arab Emirates')) ?> · <?= e(setting('company_phone', '')) ?> · <?= e(setting('company_email', '')) ?></small></div></div>
-<div><h1><?= $internal ? 'Costing sheet' : 'Travel statement' ?></h1><div style="text-align:right"><span class="ref"><?= e($b['ref_no']) ?></span><br><small class="muted"><?= e(dfmt(today())) ?></small><?= $internal ? '<br><span class="tag">Internal — do not give to the client</span>' : '' ?></div></div></div>
+<div class="top"><div class="co"><img src="assets/img/rh-mark.png" alt=""><div><b><?= e($brand['name']) ?></b><small><?= e(implode(' · ', array_filter([$brand['address'], $brand['phone'], $brand['email'], $brand['website']]))) ?><?= $brand['trn'] ? '<br>TRN ' . e($brand['trn']) : '' ?></small></div></div>
+<div><h1><?= $internal ? 'Costing sheet' : ($invoice ? ($m['vat'] ? 'Tax invoice' : 'Invoice') : 'Travel statement') ?></h1><div style="text-align:right"><span class="ref"><?= e($invoice ? $b['invoice_no'] : $b['ref_no']) ?></span><br><small class="muted"><?= e(dfmt($invoice ? $b['invoice_date'] : today())) ?><?= $invoice ? ' · Booking ' . e($b['ref_no']) : '' ?></small><?= $internal ? '<br><span class="tag">Internal — do not give to the client</span>' : '' ?></div></div></div>
 <div class="grid">
-<div><span>Client</span><b><?= e($b['customer']) ?></b><?= $b['phone'] ? '<br>' . e($b['phone']) : '' ?></div>
+<div><span><?= $invoice ? 'Bill to' : 'Client' ?></span><b><?= e($b['customer']) ?></b><?= $b['phone'] ? '<br>' . e($b['phone']) : '' ?><?= !empty($b['email']) ? '<br>' . e($b['email']) : '' ?></div>
 <div><span>Service</span><?= e($b['service'] ?: '—') ?><?= $b['destination'] ? ' · ' . e($b['destination']) : '' ?></div>
 <div><span>Travel date</span><?= e(dfmt($b['travel_date'])) ?><?= $b['return_date'] ? ' – ' . e(dfmt($b['return_date'])) : '' ?> · <?= (int)$b['pax'] ?> traveller<?= (int)$b['pax'] === 1 ? '' : 's' ?></div>
 <div><span>Booking reference</span><?= e($b['booking_ref'] ?: '—') ?></div>
@@ -56,7 +59,8 @@ if (!$items) echo '<tr><td><b>' . e($b['service'] ?: 'Travel') . '</b></td><td>'
 <div class="big"><span>Profit</span><span class="<?= $m['margin'] >= 0 ? 'good' : 'bad' ?>"><?= money($m['margin']) ?> · <?= $net > 0 ? round($m['margin'] / $net * 100) : 0 ?>%</span></div>
 <?php endif; ?>
 </div>
-<div class="foot">Thank you for travelling with us. <?= $internal ? 'Prepared by ' . e(me()['name']) . ' · ' . e(dtfmt(now())) : 'Amounts in ' . e($cur) . '.' ?></div>
+<?php if (!$internal && $brand['bank']): ?><div style="margin-top:18px;padding:12px 14px;border:1px solid #e4e8f1;border-radius:10px;white-space:pre-line;font-size:13px"><b>Payment details</b><br><?= e($brand['bank']) ?></div><?php endif; ?>
+<div class="foot"><?= e($brand['note'] ?: 'Thank you for travelling with us.') ?> <?= $internal ? 'Prepared by ' . e(me()['name']) . ' · ' . e(dtfmt(now())) : 'Amounts in ' . e($cur) . '.' ?></div>
 </div>
 <script nonce="<?= csp_nonce() ?>">document.getElementById('pr').addEventListener('click',function(){window.print();});</script>
 </body></html>
