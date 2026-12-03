@@ -267,6 +267,7 @@ mod('it', ['label' => 'IT & Digital', 'icon' => 'code', 'area' => 'Operations', 
 
 // ================================================================ Travel & Tour
 opt_defaults('travel_services', ['Air ticket', 'Umrah package', 'Hajj package', 'UAE visit visa', 'Visa change / extension', 'Inside Dubai tour', 'Desert safari', 'City tour', 'Holiday package', 'Hotel booking', 'Airport transfer', 'Travel insurance']);
+opt_defaults('travel_item_types', ['Air ticket', 'Hotel', 'Holiday / tour package', 'Umrah package', 'Visa', 'Car / transport', 'Airport transfer', 'Tour / activity', 'Travel insurance', 'Service fee', 'Other']);
 opt_defaults('travel_lost_reasons', ['Price too high', 'Booked elsewhere', 'No reply', 'Travel postponed', 'Visa refused', 'Not interested']);
 const TRAVEL_LEAD_STAGES = 'New|Contacted|Under Discussion|Quoted|Booked|Lost';
 ent('travel_packages', ['label' => 'Packages', 'one' => 'Package', 'prefix' => 'PKG', 'title' => 'name', 'icon' => 'globe',
@@ -336,30 +337,104 @@ ent('travel_bookings', ['notify_new' => [null], 'label' => 'Bookings', 'one' => 
         'service' => ['Service', 'opt:travel_services', 'req'], 'package_id' => ['Package', 'ref:travel_packages'], 'enquiry_id' => ['Lead', 'ref:travel_enquiries', 'norel' => true],
         'purpose' => ['Purpose of travel', 'text', 'more'], 'destination' => ['Destination / route', 'text'], 'travel_date' => ['Travel date', 'date', 'req'], 'return_date' => ['Return date', 'date', 'more'], 'pax' => ['Travellers', 'int', 'default' => 1],
         'booking_ref' => ['Booking / PNR reference', 'text'], 'details' => ['Flight / hotel details', 'textarea', 'more'],
-        'sale_price' => ['Total selling price', 'money', 'req'], 'supplier' => ['Supplier', 'text'], 'supplier_cost' => ['Supplier cost', 'money'], 'other_costs' => ['Other costs (visa fees, transport…)', 'money'],
+        'sale_price' => ['Total selling price', 'money', 'req', 'help' => 'When the costing sheet has lines, this is filled in automatically.'], 'supplier' => ['Supplier', 'text'], 'supplier_cost' => ['Supplier cost', 'money', 'help' => 'Filled in automatically from the costing sheet.'], 'other_costs' => ['Other costs (visa fees, transport…)', 'money'],
+        'card_fee' => ['Card / bank transaction charges (optional)', 'money'], 'vat_amount' => ['VAT included in the price', 'money', 'hide'],
         'handled_by' => ['Handled by', 'user'], 'status' => $S('Confirmed|In Progress|Completed|Travelled|Cancelled')],
     'list' => ['ref_no', 'customer', 'service', 'destination', 'travel_date', 'sale_price', 'status'], 'filters' => ['status', 'service', 'handled_by'],
     'before_save' => function (&$d, $old) { if (!$old && empty($d['handled_by']) && me()) $d['handled_by'] = me()['id']; return null; },
-    'cols' => ['Margin' => function ($r) { $m = $r['sale_price'] - $r['supplier_cost'] - $r['other_costs']; return '<b style="color:' . ($m >= 0 ? 'var(--ok)' : 'var(--bad)') . '">' . money($m) . '</b>'; }, 'Customer owes' => function ($r) { $o = $r['sale_price'] - paid_total('travel_bookings', $r['id']); return $o > 0.004 ? '<span style="color:var(--bad)">' . money($o) . '</span>' : badge('Paid'); }],
+    'cols' => ['Margin' => function ($r) { $m = travel_money($r)['margin']; return '<b style="color:' . ($m >= 0 ? 'var(--ok)' : 'var(--bad)') . '">' . money($m) . '</b>'; }, 'Customer owes' => function ($r) { $o = $r['sale_price'] - paid_total('travel_bookings', $r['id']); return $o > 0.004 ? '<span style="color:var(--bad)">' . money($o) . '</span>' : badge('Paid'); }],
     'view' => function ($r) { travel_booking_card($r); },
     'view_after' => function ($r, $mod, $base) { payments_panel('travel_bookings', $r['id'], $mod, $base); },
-    'actions' => ['pay' => pay_action('travel_bookings', 'Customer payment', 'add'), 'supplier' => pay_action('travel_bookings', 'Pay supplier / expense', 'finance', null, 'out')]]);
+    'after_save' => function ($id, $d, $old) { travel_sync_totals($id); },
+    'actions' => ['pay' => pay_action('travel_bookings', 'Customer payment', 'add'), 'supplier' => pay_action('travel_bookings', 'Pay supplier / expense', 'finance', null, 'out'),
+        'additem' => ['label' => 'Add line', 'icon' => 'plus', 'perm' => 'edit', 'hidden' => true, 'form' => function ($r) {}, 'do' => function ($r) {
+            $type = p('item_type'); $desc = mb_substr(trim(p('description')), 0, 200); $qty = max(0.01, (float)(p('qty') ?: 1)); $sale = (float)p('sale_price'); $cost = (float)p('cost_price'); $vat = max(0, min(100, (float)p('vat_pct')));
+            if (!in_array($type, options('travel_item_types'), true)) return 'Choose what the line is for.';
+            if ($desc === '') return 'Write a short description (for example: DXB–JED return, 2 adults).';
+            if ($sale < 0 || $cost < 0) return 'Amounts cannot be negative.';
+            $id = ins('travel_items', ['booking_id' => $r['id'], 'item_type' => $type, 'description' => $desc, 'qty' => $qty, 'sale_price' => $sale, 'cost_price' => $cost, 'vat_pct' => $vat ?: null, 'supplier' => mb_substr(trim(p('supplier')), 0, 120) ?: null, 'created_by' => me()['id'], 'created_at' => now(), 'archived' => 0]);
+            audit('create', 'travel_items', $id, null, ['booking' => $r['ref_no'], 'line' => $type . ' — ' . $desc, 'sale' => $sale, 'cost' => $cost, 'qty' => $qty, 'vat' => $vat]);
+            travel_sync_totals($r['id']);
+            return ['msg' => 'Line added. Totals and profit are updated.', 'go' => ent_url('travel_bookings', $r['id']) . '#sheet'];
+        }],
+        'delitem' => ['label' => 'Remove line', 'icon' => 'trash', 'perm' => 'edit', 'hidden' => true, 'form' => function ($r) {}, 'do' => function ($r) {
+            $it = row('SELECT * FROM travel_items WHERE id=? AND booking_id=? AND archived=0', [(int)p('item'), $r['id']]);
+            if (!$it) return 'Line not found.';
+            q('UPDATE travel_items SET archived=1, updated_at=? WHERE id=?', [now(), $it['id']]);
+            audit('archive', 'travel_items', $it['id'], $it, null, 'Removed from the costing sheet');
+            travel_sync_totals($r['id']);
+            return ['msg' => 'Line removed.', 'go' => ent_url('travel_bookings', $r['id']) . '#sheet'];
+        }]]]);
+ent('travel_items', ['label' => 'Costing lines', 'one' => 'Costing line', 'title' => 'description', 'icon' => 'list', 'related' => false,
+    'fields' => ['booking_id' => ['Booking', 'ref:travel_bookings', 'req'], 'item_type' => ['Item', 'opt:travel_item_types', 'req'], 'description' => ['Description', 'text', 'req'], 'qty' => ['Quantity', 'money', 'default' => 1],
+        'sale_price' => ['Client price (each)', 'money'], 'cost_price' => ['Our cost (each)', 'money'], 'vat_pct' => ['VAT %', 'money'], 'supplier' => ['Supplier', 'text']],
+    'list' => ['booking_id', 'item_type', 'description', 'qty', 'sale_price', 'cost_price']]);
+/** One costing line: client amount (before VAT), VAT, our cost, profit. */
+function travel_line($it)
+{
+    $q = (float)$it['qty'] ?: 1; $net = round($q * (float)$it['sale_price'], 2); $vat = round($net * (float)$it['vat_pct'] / 100, 2); $cost = round($q * (float)$it['cost_price'], 2);
+    return ['net' => $net, 'vat' => $vat, 'total' => $net + $vat, 'cost' => $cost, 'profit' => $net - $cost];
+}
+/** When a booking has costing lines, its selling price, supplier cost and VAT come from them. */
+function travel_sync_totals($bid)
+{
+    $items = rows('SELECT * FROM travel_items WHERE booking_id=? AND archived=0', [$bid]);
+    if (!$items) { q('UPDATE travel_bookings SET vat_amount=0 WHERE id=? AND vat_amount IS NULL', [$bid]); return; }
+    $t = ['total' => 0, 'vat' => 0, 'cost' => 0];
+    foreach ($items as $it) { $l = travel_line($it); $t['total'] += $l['total']; $t['vat'] += $l['vat']; $t['cost'] += $l['cost']; }
+    q('UPDATE travel_bookings SET sale_price=?, supplier_cost=?, vat_amount=?, updated_at=? WHERE id=?', [round($t['total'], 2), round($t['cost'], 2), round($t['vat'], 2), now(), $bid]);
+}
 ent('travel_support', ['label' => 'Support Cases', 'one' => 'Support case', 'title' => 'issue', 'icon' => 'headphones', 'fields' => ['booking_id' => ['Booking', 'ref:travel_bookings', 'req'], 'issue' => ['Issue', 'text', 'req'], 'status' => $S('Open|Resolved'), 'details' => ['Details', 'textarea']], 'list' => ['booking_id', 'issue', 'status', 'created_at']]);
 
 /** Money of one booking: agreed, received, paid out, margin. */
 function travel_money($b)
 {
     $in = paid_total('travel_bookings', $b['id']); $out = paid_total('travel_bookings', $b['id'], 'out');
-    $cost = (float)$b['supplier_cost'] + (float)$b['other_costs'];
-    return ['sale' => (float)$b['sale_price'], 'cost' => $cost, 'margin' => (float)$b['sale_price'] - $cost, 'in' => $in, 'out' => $out, 'owes' => (float)$b['sale_price'] - $in, 'payable' => $cost - $out, 'cash' => $in - $out];
+    $cost = (float)$b['supplier_cost'] + (float)$b['other_costs'] + (float)($b['card_fee'] ?? 0); $vat = (float)($b['vat_amount'] ?? 0);
+    return ['sale' => (float)$b['sale_price'], 'vat' => $vat, 'cost' => $cost, 'margin' => (float)$b['sale_price'] - $vat - $cost, 'in' => $in, 'out' => $out, 'owes' => (float)$b['sale_price'] - $in, 'payable' => $cost - $out, 'cash' => $in - $out];
 }
 function travel_booking_card($r)
 {
-    $m = travel_money($r); $pct = $m['sale'] ? round($m['margin'] / $m['sale'] * 100) : 0;
-    echo '<div class="stats">' . stat_tile('Selling price', money($m['sale']), 'tag', 'brand') . stat_tile('Our total cost', money($m['cost']), 'card', 'warn') . stat_tile('Margin · ' . $pct . '%', money($m['margin']), 'award', $m['margin'] >= 0 ? 'ok' : 'bad') . '</div>';
-    echo '<div class="kv" style="margin:0 0 16px"><div class="good"><span>Received from customer</span><b>' . money($m['in']) . '</b></div><div class="' . ($m['owes'] > 0.004 ? 'bad' : 'good') . '"><span>Customer still owes</span><b>' . money(max(0, $m['owes'])) . '</b></div>'
-        . '<div><span>Paid to supplier / expenses</span><b>' . money($m['out']) . '</b></div><div class="' . ($m['payable'] > 0.004 ? 'warn' : '') . '"><span>Still to pay supplier</span><b>' . money(max(0, $m['payable'])) . '</b></div>'
-        . '<div class="hl"><span>Cash margin so far</span><b>' . money($m['cash']) . '</b></div><div><span>Service</span><b>' . e($r['service'] ?: '—') . '</b></div></div>';
+    $m = travel_money($r); $net = $m['sale'] - $m['vat']; $pct = $net > 0 ? round($m['margin'] / $net * 100) : 0;
+    $items = rows('SELECT * FROM travel_items WHERE booking_id=? AND archived=0 ORDER BY id', [$r['id']]);
+    $act = function ($a) use ($r) { return e('travel.php?t=bookings&a=act&id=' . (int)$r['id'] . '&act=' . $a); };
+    echo '<div class="stats">' . stat_tile('Client pays (total)', money($m['sale']), 'tag', 'brand') . stat_tile('Our total cost', money($m['cost']), 'card', 'warn') . ($m['vat'] ? stat_tile('VAT (not ours)', money($m['vat']), 'percent', 'info') : '') . stat_tile('Profit · ' . $pct . '%', money($m['margin']), 'award', $m['margin'] >= 0 ? 'ok' : 'bad') . '</div>';
+    // costing sheet
+    echo '<div class="card" id="sheet"><div class="card-h"><h3>' . icon('list', 17) . ' Costing sheet · ' . e($r['customer']) . '</h3><div class="action-bar"><a class="btn ghost sm" target="_blank" rel="noopener" href="travel_print.php?id=' . (int)$r['id'] . '&amp;kind=client">' . icon('printer', 14) . ' Client statement</a><a class="btn ghost sm" target="_blank" rel="noopener" href="travel_print.php?id=' . (int)$r['id'] . '&amp;kind=internal">' . icon('printer', 14) . ' Internal sheet (with profit)</a></div></div>';
+    $rows = []; $tot = ['net' => 0, 'vat' => 0, 'total' => 0, 'cost' => 0, 'profit' => 0];
+    foreach ($items as $it) {
+        $l = travel_line($it); foreach ($tot as $k => $v) $tot[$k] += $l[$k];
+        $rows[] = ['<b>' . e($it['item_type']) . '</b><br><small class="muted">' . e($it['description']) . ($it['supplier'] ? ' · ' . e($it['supplier']) : '') . '</small>', '<span class="num">' . rtrim(rtrim(number_format((float)$it['qty'], 2), '0'), '.') . '</span>', money($it['sale_price']), $l['vat'] ? money($l['vat']) . ' <small class="muted">(' . (float)$it['vat_pct'] . '%)</small>' : '—', '<b>' . money($l['total']) . '</b>', money($l['cost']), '<b style="color:' . ($l['profit'] >= 0 ? 'var(--ok)' : 'var(--bad)') . '">' . money($l['profit']) . '</b>',
+            can('travel', 'edit') ? '<form method="post" action="' . $act('delitem') . '" data-confirm="Remove this line?">' . csrf_field() . '<input type="hidden" name="item" value="' . (int)$it['id'] . '"><button class="btn ghost sm danger" title="Remove">' . icon('trash', 13) . '</button></form>' : ''];
+    }
+    if ($items) $rows[] = ['<b>Total</b>', '', '', $tot['vat'] ? '<b>' . money($tot['vat']) . '</b>' : '—', '<b>' . money($tot['total']) . '</b>', '<b>' . money($tot['cost']) . '</b>', '<b style="color:var(--ok)">' . money($tot['profit']) . '</b>', ''];
+    echo simple_table(['Item', 'Qty', 'Client price (each)', 'VAT', 'Client total', 'Our cost', 'Profit', ''], $rows, 'No lines yet. Add each part of the deal below — ticket, hotel, visa, car… The totals and profit are worked out for you.');
+    if (can('travel', 'edit') && $r['status'] !== 'Cancelled') {
+        echo '<form method="post" action="' . $act('additem') . '" class="sheet-add">' . csrf_field() . '<h4>' . icon('plus', 15) . ' Add a line</h4><div class="grid-form">'
+            . '<div class="fld"><label>Item *</label><select name="item_type" required><option value="">— Select —</option>' . implode('', array_map(function ($o) { return '<option>' . e($o) . '</option>'; }, options('travel_item_types'))) . '</select></div>'
+            . '<div class="fld" style="grid-column:span 2"><label>Description *</label><input name="description" required maxlength="200" placeholder="For example: DXB–JED return, 2 adults · Hilton Makkah 4 nights"></div>'
+            . '<div class="fld"><label>Quantity</label><input type="number" name="qty" min="0.01" step="0.01" value="1"></div>'
+            . '<div class="fld"><label>Client price (each) *</label><input type="number" name="sale_price" min="0" step="0.01" required data-ln-sale></div>'
+            . '<div class="fld"><label>Our cost (each) *</label><input type="number" name="cost_price" min="0" step="0.01" required data-ln-cost></div>'
+            . '<div class="fld"><label>VAT % (optional)</label><input type="number" name="vat_pct" min="0" max="100" step="0.01" placeholder="0 or 5"></div>'
+            . '<div class="fld"><label>Supplier (optional)</label><input name="supplier" maxlength="120" placeholder="Airline, hotel, agency"></div>'
+            . '<div class="fld"><label>Profit on this line</label><div class="ro big" data-ln-profit>—</div></div></div>'
+            . '<div class="form-actions"><button class="btn">' . icon('plus', 15) . ' Add line</button></div></form>';
+    }
+    echo '</div>';
+    // money position + chart
+    echo '<div class="grid g2"><div class="card"><div class="card-h"><h3>' . icon('dollar', 17) . ' Money</h3></div><div class="kv kv-list">'
+        . '<div><span>Client total</span><b>' . money($m['sale']) . '</b></div>' . ($m['vat'] ? '<div><span>VAT inside the price</span><b>' . money($m['vat']) . '</b></div>' : '')
+        . '<div><span>Supplier cost</span><b>' . money($r['supplier_cost']) . '</b></div>' . ((float)$r['other_costs'] ? '<div><span>Other costs</span><b>' . money($r['other_costs']) . '</b></div>' : '') . ((float)($r['card_fee'] ?? 0) ? '<div><span>Card / bank charges</span><b>' . money($r['card_fee']) . '</b></div>' : '')
+        . '<div class="hl"><span>Profit</span><b>' . money($m['margin']) . ' · ' . $pct . '%</b></div>'
+        . '<div class="good"><span>Received from client</span><b>' . money($m['in']) . '</b></div><div class="' . ($m['owes'] > 0.004 ? 'bad' : 'good') . '"><span>Client still owes</span><b>' . money(max(0, $m['owes'])) . '</b></div>'
+        . '<div><span>Paid to suppliers / expenses</span><b>' . money($m['out']) . '</b></div><div class="' . ($m['payable'] > 0.004 ? 'warn' : '') . '"><span>Still to pay suppliers</span><b>' . money(max(0, $m['payable'])) . '</b></div>'
+        . '<div><span>Cash profit so far</span><b>' . money($m['cash']) . '</b></div></div></div>';
+    $split = array_filter(['Our cost' => round($m['cost'], 2), 'VAT' => round($m['vat'], 2), 'Profit' => round(max(0, $m['margin']), 2)]);
+    echo '<div class="card"><div class="card-h"><h3>' . icon('pie', 17) . ' Where the client\'s money goes</h3></div>' . ($split ? chart_donut($split) : '<p class="muted">Add lines to see the chart.</p>');
+    $bySvc = []; foreach ($items as $it) { $l = travel_line($it); $bySvc[$it['item_type']] = ($bySvc[$it['item_type']] ?? 0) + $l['profit']; }
+    if ($bySvc) echo '<h4 style="margin:14px 0 6px">Profit by item</h4>' . chart_bars(array_map(function ($v) { return round($v, 2); }, $bySvc));
+    echo '</div></div>';
 }
 function travel_lead_card($r)
 {

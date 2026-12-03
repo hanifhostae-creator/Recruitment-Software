@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.15.1 (30 Nov 2026)
+## Current version: 1.16.0 (3 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -267,6 +267,15 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   full-view Super Admin cannot be paused or deleted. Sessions now carry a password key (`pw_key()`, `$_SESSION['pwk']`): when a
   password is changed elsewhere, sessions opened with the old password are signed out.
 
+- **v1.16** (3 Dec): **Travel costing sheet** on every booking (`travel_items`: item type from options `travel_item_types` — air
+  ticket, hotel, package, Umrah, visa, car/transport, transfer, tour, insurance, service fee, other — description, quantity, client
+  price each, our cost each, optional VAT %, supplier). Adding/removing a line (hidden booking actions `additem`, `delitem`) re-calculates
+  the booking (`travel_sync_totals()`: selling price incl. VAT, supplier cost, `vat_amount`). New optional booking field
+  `card_fee` (card / bank charges). Profit = selling price − VAT − supplier cost − other costs − card charges (`travel_money()`).
+  Booking page: totals tiles, sheet with line profits and live profit while typing, money position, donut "where the client's money
+  goes", profit by item. **Prints** (`travel_print.php?id=&kind=client|internal`): client statement (no costs) and internal costing
+  sheet with profit; travel module permission required.
+
 ### Not done yet / ideas for next sessions
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
@@ -276,6 +285,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-03 · v1.16.0 · Travel costing sheet per booking with VAT and card charges, automatic profit, charts and printable statements.
 - 2026-11-30 · v1.15.1 · Manage another Super Admin: change password, pause, delete; old sessions end after a password change.
 - 2026-11-30 · v1.15.0 · Owner view: extra Super Admin with a simple, business-only view chosen by the main Super Admin.
 - 2026-11-30 · v1.14.1 · Learn office network for 15 minutes; allow IPv4 range from blocked list.

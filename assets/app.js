@@ -125,6 +125,12 @@
     });
   }
 
+  // travel costing line: profit shown while typing
+  document.querySelectorAll('[data-ln-profit]').forEach(function (out) {
+    var f = out.closest('form'), sl = f.querySelector('[data-ln-sale]'), cs = f.querySelector('[data-ln-cost]'), qt = f.querySelector('[name=qty]');
+    function calc() { var q = parseFloat(qt.value) || 1, p = ((parseFloat(sl.value) || 0) - (parseFloat(cs.value) || 0)) * q; out.textContent = (sl.value || cs.value) ? p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'; out.style.color = p < 0 ? 'var(--bad)' : 'var(--ok)'; }
+    [sl, cs, qt].forEach(function (x) { x.addEventListener('input', calc); });
+  });
   // remaining amount on the "File done" form
   document.querySelectorAll('[data-pay-total]').forEach(function (t) {
     var f = t.form, p = f.querySelector('[data-pay-paid]'), out = f.querySelector('[data-pay-left]');
