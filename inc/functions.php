@@ -374,7 +374,7 @@ function payment_account($entity, $direction)
 {
     $map = setting('pay_accounts') ? json_decode(setting('pay_accounts'), true) : [];
     if (isset($map[$entity . ':' . $direction])) return $map[$entity . ':' . $direction];
-    $in = ['inside_files' => '4000', 'invoices' => '1100', 'companies' => '4100', 'travel_bookings' => '4200', 'paybook_files' => '4300', 'pos_sales' => '4300'];
+    $in = ['inside_files' => '4000', 'previous_files' => '4000', 'invoices' => '1100', 'companies' => '4100', 'travel_bookings' => '4200', 'paybook_files' => '4300', 'pos_sales' => '4300'];
     $out = ['agents' => '5000', 'wages' => '5100', 'payroll' => '5100', 'travel_bookings' => '5500', 'vendor_bills' => '5200', 'inside_files' => '5400', 'paybook_files' => '5400'];
     return $direction === 'in' ? ($in[$entity] ?? '4300') : ($out[$entity] ?? '5200');
 }
@@ -427,7 +427,7 @@ const SECTIONS = ['Inside Hiring', 'Outside Hiring', 'Travel & Tour', 'Marriage 
 function section_of_entity($entity, $id)
 {
     switch ($entity) {
-        case 'inside_files': return 'Inside Hiring';
+        case 'inside_files': case 'previous_files': return 'Inside Hiring';
         case 'agents': return 'Outside Hiring';
         case 'travel_bookings': return 'Travel & Tour';
         case 'paybook_files': return 'Marriage Bureau';

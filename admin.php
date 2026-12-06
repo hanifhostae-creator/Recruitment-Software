@@ -113,6 +113,13 @@ if (is_post()) {
         set_setting('travel_brand', json_encode($b)); audit('travel-invoice-settings', 'settings', null, null, $b);
         flash('Travel invoice details saved. New invoices use them straight away.'); redirect('admin.php?t=travel');
     }
+    if ($t === 'privacy' && p('do') === 'amounts') {
+        $valid = array_map('intval', array_column(rows('SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE u.active=1 AND r.is_super=0'), 'id'));
+        $ids = array_values(array_intersect($valid, array_map('intval', (array)($_POST['amount_users'] ?? []))));
+        $old = setting('amount_users', '[]');
+        set_setting('amount_users', json_encode($ids)); audit('privacy-amounts', 'settings', null, ['amount_users' => $old], ['amount_users' => implode(', ', array_map('user_name', $ids))]);
+        flash('Saved. ' . (count($ids) ? count($ids) . ' staff member(s) can see the amounts in Open File Data.' : 'Only the Super Admin can see the amounts in Open File Data.')); redirect('admin.php?t=privacy');
+    }
     if ($t === 'privacy') {
         $on = p('reception_money') === '1';
         set_setting('reception_money', $on ? '1' : '0'); audit('privacy-setting', 'settings', null, null, ['reception_money' => $on]);
@@ -310,11 +317,18 @@ if ($t === 'privacy') {
     echo '<form method="post" action="?t=privacy" class="office-hero card ' . ($rm ? 'on' : 'off') . '">' . csrf_field() . '<div class="oh-ico">' . icon('eye', 30) . '</div><div class="oh-t"><small>Reception</small><h2>' . ($rm ? 'Reception can see payment amounts' : 'Payment amounts are hidden from Reception') . '</h2><p class="muted">'
         . ($rm ? 'Reception sees agreed totals, amounts paid, remaining balances and payment dates in the queues and on candidate pages.' : 'Reception sees only that HR finished the file and assigns the deployment team. No amounts, balances or payment dates.') . '</p></div>'
         . '<input type="hidden" name="reception_money" value="' . ($rm ? '0' : '1') . '"><button class="btn big ' . ($rm ? 'ghost' : '') . '">' . icon($rm ? 'lock' : 'eye', 16) . ' ' . ($rm ? 'Hide amounts from Reception' : 'Show amounts to Reception') . '</button></form>';
+    $au = array_map('intval', json_decode((string)setting('amount_users', '[]'), true) ?: []);
+    echo '<form method="post" action="?t=privacy" class="card">' . csrf_field() . '<input type="hidden" name="do" value="amounts"><div class="card-h"><h3>' . icon('dollar', 17) . ' Who can see amounts in Open File Data</h3><span class="muted small">' . count($au) . ' chosen</span></div>'
+        . '<p class="muted small">Open File Data (the register of all files and previous data) is visible to every team. The <b>Fee, Paid and Remaining</b> columns, totals and the download with amounts are shown only to the people ticked here and to the Super Admin. Anyone can still type the amounts when entering previous data.</p><div class="amount-users">';
+    foreach (rows('SELECT u.id, u.name, u.username, r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.active=1 AND r.is_super=0 ORDER BY r.name, u.name') as $s)
+        echo '<label class="check au-item"><input type="checkbox" name="amount_users[]" value="' . (int)$s['id'] . '"' . (in_array((int)$s['id'], $au, true) ? ' checked' : '') . '> <span><b>' . e($s['name']) . '</b><small class="muted">' . e($s['role']) . ' · @' . e($s['username']) . '</small></span></label>';
+    echo '</div><div class="form-actions"><button class="btn">' . icon('check', 15) . ' Save who can see amounts</button></div></form>';
     card_open(icon('shield', 17) . ' What each team can see');
     echo '<ul class="list-plain priv-list">'
         . '<li><b>HR</b><span>Only the candidates assigned to them or entered by them, their own files, dues and receipts, and "My progress" (interviews, files done, agreed and collected amounts). No deployment data and nothing from other HR officers.</span></li>'
         . '<li><b>Deployment</b><span>Only the candidates given to them or their team, their chats, interview locations and closed files, and "My progress" (candidates received, selected, pending amount). Nothing from other deployment officers.</span></li>'
         . '<li><b>Reception</b><span>All candidates (they register everyone) and the queues. Payment amounts follow the switch above.</span></li>'
+        . '<li><b>Open File Data</b><span>Every team sees the list of all files (name, contact, HR, deployment, job status, remarks, who entered it). Amounts only for the people ticked above.</span></li>'
         . '<li><b>Super Admin</b><span>Everything.</span></li></ul>';
     card_close();
 }

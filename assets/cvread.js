@@ -117,6 +117,7 @@
       var n = m[1].trim().split(/\s{2,}|\n/)[0].toLowerCase(); r.nationality = DEMONYM[n] || DEMONYM[n.split(' ')[0]] || optionMatch(nat, n) || '';
     }
     if (!r.nationality && nat) { r.nationality = optionMatch(nat, T); if (!r.nationality) Object.keys(DEMONYM).some(function (k) { if (new RegExp('\\b' + k + '\\b', 'i').test(T)) { r.nationality = DEMONYM[k]; return true; } return false; }); }
+    if ((m = T.match(/(?:gender|sex)\s*[:\-]?\s*(male|female|m|f)\b/i))) r.gender = /^f/i.test(m[1]) ? 'Female' : 'Male';
     if ((m = T.match(/passport\s*(?:no\.?|number|#)?\s*[:\-]?\s*([A-Z]{1,2}\s?\d{6,8})/i))) r.passport_no = m[1].replace(/\s/g, '').toUpperCase();
     if ((m = T.match(/(?:date\s*of\s*birth|d\.?\s?o\.?\s?b\.?|birth\s*date|born)\s*[:\-]?\s*([^\n]{6,22})/i))) r.dob = toDate(m[1]);
     if ((m = T.match(/visa\s*(?:status|type)?\s*[:\-]?\s*(visit|cancel(?:led)?|employment|family|sponsor)/i))) r.visa_type = { cancelled: 'Cancel' }[m[1].toLowerCase()] || (m[1][0].toUpperCase() + m[1].slice(1).toLowerCase());

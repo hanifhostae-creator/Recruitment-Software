@@ -761,3 +761,32 @@ input.autofilled, select.autofilled, textarea.autofilled { background: color-mix
 .hero-sub { position: relative; z-index: 1; margin: 6px 0 0; color: #dbe4ff; }
 .acct-grid { gap: 12px; } .acct-box { display: grid; gap: 8px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); margin: 0; } .acct-box h4 { margin: 0; display: flex; gap: 6px; align-items: center; color: var(--ink); } .acct-box .fld { margin: 0; } .acct-box .btn { justify-self: start; } .danger-box { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); background: color-mix(in srgb, var(--bad) 4%, var(--surface)); }
 .sheet-add { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); } .sheet-add h4 { margin: 0 0 10px; display: flex; gap: 6px; align-items: center; color: var(--ink); }
+
+/* Open File Data register */
+.reg-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;margin-bottom:14px}
+.reg-filter>*{flex:0 0 auto;width:auto}
+.reg-filter .search-in{flex:1 1 220px;min-width:0}
+.reg-filter select{width:auto;max-width:100%}
+.reg-filter label.small{display:flex;align-items:center;gap:6px;margin:0}
+.reg-filter input[type=date]{width:auto}
+.reg-card{padding:0;overflow:hidden}
+.reg-scroll{max-height:70vh;overflow:auto}
+.reg-table th{position:sticky;top:0;z-index:1;white-space:nowrap}
+.reg-table td{white-space:nowrap;vertical-align:top}
+.reg-table td:nth-child(17),.reg-table td:nth-child(14){white-space:normal;min-width:160px}
+.reg-table tr{box-shadow:inset 4px 0 0 transparent}
+.reg-table tr.rt-ok{box-shadow:inset 4px 0 0 var(--ok);background:color-mix(in srgb,var(--ok) 7%,transparent)}
+.reg-table tr.rt-bad{box-shadow:inset 4px 0 0 var(--bad);background:color-mix(in srgb,var(--bad) 6%,transparent)}
+.reg-table tr.rt-info{box-shadow:inset 4px 0 0 var(--brand)}
+.reg-table tr.rt-warn{box-shadow:inset 4px 0 0 var(--gold)}
+.reg-table tr.reg-online td:nth-child(3){color:var(--brand)}
+.by-online{color:#c0398d;font-weight:700}
+.reg-card .pager{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
+.reg-card .pager a,.reg-card .pager span{padding:4px 10px;border-radius:8px;border:1px solid var(--line);text-decoration:none}
+.reg-card .pager .cur{background:var(--brand);color:#fff;border-color:var(--brand)}
+.amount-users{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
+.au-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.au-item span{display:flex;flex-direction:column}
+.au-item:has(input:checked){border-color:var(--brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand) 18%,transparent)}
+.reg-filter .search-in input{width:100%}
+@media (max-width:700px){.reg-scroll{max-height:none}.reg-filter>*{flex:1 1 100%}.reg-table td{white-space:normal}}

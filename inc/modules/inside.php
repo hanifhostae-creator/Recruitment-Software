@@ -41,6 +41,7 @@ ent('candidates', ['notify_new' => [null], 'scope' => function () { return cand_
         'email' => ['Email (portal username)', 'email'],
         'whatsapp' => ['WhatsApp number', 'phone', 'more'],
         'nationality' => ['Nationality', 'opt:nationalities', 'req'],
+        'gender' => ['Gender', 'enum:Male|Female'],
         'passport_no' => ['Passport number', 'text', 'more'],
         'dob' => ['Date of birth', 'date', 'more'],
         'applied_position' => ['Applied position', 'opt:positions', 'req'],
@@ -362,6 +363,7 @@ function candidate_overview($c)
     $f = candidate_file($c['id']);
     if ($c['stage'] === 'Closed' && $f) echo '<div class="banner">' . icon('lock', 20) . ' This file is closed (' . e($f['close_reason']) . ' · ' . e(dtfmt($f['closed_at'])) . '). It cannot advance further.</div>';
     card_open(icon('activity', 17) . ' Candidate journey', ($c['cv_file'] ? file_link($c['cv_file'], 'Download CV') : '<span class="badge b-bad">No CV</span>') . (function_exists('chat_participants') && chat_participants($c['id']) && chat_can($c['id']) ? ' <a class="btn ghost sm" href="chat.php?c=' . (int)$c['id'] . '">' . icon('chat', 14) . ' Private chat</a>' : ''));
+    echo '<p class="muted small" style="margin:0 0 8px">' . icon('user', 13) . ' Entered by <b class="' . (!$c['created_by'] && $c['source'] === 'Website' ? 'by-online' : '') . '">' . e(entered_by($c)) . '</b> · ' . e(dtfmt($c['created_at'])) . '</p>';
     candidate_journey($c);
     card_close();
     if ($c['cv_file']) { card_open(icon('file-text', 17) . ' CV'); echo cv_preview($c['cv_file'], true); card_close(); }
@@ -773,7 +775,7 @@ function candidate_queue_table(array $list, $empty = 'Nobody in this queue.')
     foreach ($list as $c) {
         $f = candidate_file($c['id']);
         $m = file_money($f);
-        $data[] = ['<b class="ref">' . e($c['ref_no']) . '</b>', '<b>' . e($c['full_name']) . '</b><br><small class="muted">' . e($c['phone']) . ' · ' . e($c['applied_position']) . '</small>', badge($c['stage']),
+        $data[] = ['<b class="ref">' . e($c['ref_no']) . '</b>', '<b>' . e($c['full_name']) . '</b><br><small class="muted">' . e($c['phone']) . ' · ' . e($c['applied_position']) . '</small>', badge($c['stage']) . '<br><small class="' . (!$c['created_by'] && $c['source'] === 'Website' ? 'by-online' : 'muted') . '">' . e(entered_by($c)) . '</small>',
             badge($c['interview_status'] ?: 'Not interviewed'), $f ? badge($f['status'] === 'Open' ? 'File open' : 'Closed') . '<br><small class="ref">' . e($f['ref_no']) . '</small>' : '<span class="muted">No file</span>',
             '<span class="num">' . money($m['paid']) . '</span>', '<span class="num"' . ($m['balance'] > 0 ? ' style="color:var(--bad);font-weight:700"' : '') . '>' . money(max(0, $m['balance'])) . '</span>',
             $m['next'] ? '<span' . ($m['next'] < today() && $m['balance'] > 0 ? ' style="color:var(--bad);font-weight:700"' : '') . '>' . e(dfmt($m['next'])) . '</span>' : '<span class="muted">—</span>', e(user_name($c['hr_officer']))];
@@ -945,6 +947,8 @@ mod('reception', ['label' => 'Reception', 'icon' => 'home', 'area' => 'Inside Hi
         echo '<div class="ph-r" style="margin-bottom:14px">' . (can('candidates', 'add') ? '<a class="btn" href="candidates.php?a=new">' . icon('user-plus', 16) . ' Add New candidate</a>' : '') . ' <a class="btn ghost" href="candidates.php">All candidates</a></div>';
         render_widgets(['reception']);
         echo reglink_card();
+        $onl = (int)val("SELECT COUNT(*) FROM candidates WHERE archived=0 AND source='Website' AND stage='New'");
+        if ($onl) { card_open(icon('link', 17) . ' New online registrations <span class="count">' . $onl . '</span>', '<span class="muted small">Filled in by the candidates themselves through the link · <a href="register.php?t=online">All online entries</a></span>', 'online-card'); echo online_entries_table(20, true); card_close(); }
         echo '<div class="grid g2"><div class="span2">';
         card_open(icon('calendar', 17) . ' Today\'s entries');
         echo candidate_queue_table(rows("SELECT * FROM candidates WHERE archived=0 AND date(created_at)=? ORDER BY id DESC", [today()]), 'No candidates registered today.');

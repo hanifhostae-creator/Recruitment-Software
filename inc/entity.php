@@ -49,8 +49,10 @@ function field_norm($s)
     return $f;
 }
 /** Some fields are hidden from some roles (e.g. HR and Deployment do not see who referred a candidate). */
-function field_allowed($f)
+function field_allowed($f, $ctx = 'view')
 {
+    // Amount fields: anyone may type them on a new record; only people chosen by the Super Admin see them afterwards.
+    if (!empty($f['money_view']) && $ctx !== 'new' && !amounts_ok()) return false;
     if (empty($f['hide_roles'])) return true;
     $role = (string)(me()['role_name'] ?? '');
     if (is_super()) return true;
@@ -451,7 +453,7 @@ function crud_form($d, $base, $mod, $r, array $opt)
     echo '<form method="post" enctype="multipart/form-data" action="' . e(u($base, ['a' => 'save', 'id' => $r['id'] ?? null])) . '">' . csrf_field() . '<div class="grid-form">';
     $more = '';
     foreach ($d['fields'] as $k => $f) {
-        if (!empty($f['hide']) || !field_allowed($f)) continue;
+        if (!empty($f['hide']) || !field_allowed($f, $isNew ? 'new' : 'edit')) continue;
         $v = array_key_exists($k, $vals) ? $vals[$k] : ($isNew ? (g($k) !== '' ? g($k) : ($f['default'] ?? null)) : null);
         if ($f['type'] === 'password') $v = $r ? 'x' : '';
         if (!$isNew && !empty($f['new_only'])) { echo '<div class="fld"><label>' . e($f['label']) . '</label><div class="ro">' . (field_show($k, $f, $r) ?: '—') . '</div></div>'; continue; }
@@ -479,7 +481,7 @@ function crud_save($d, $base, $mod, array $opt)
     $data = [];
     $errors = [];
     foreach ($d['fields'] as $k => $f) {
-        if (!empty($f['hide']) || !field_allowed($f) || (!$isNew && !empty($f['new_only']))) continue;
+        if (!empty($f['hide']) || !field_allowed($f, $isNew ? 'new' : 'edit') || (!$isNew && !empty($f['new_only']))) continue;
         field_from_post($k, $f, $old, $data, $errors, $isNew);
     }
     if ($isNew && !$errors && $d['dupe'] && empty($_POST['_dupe_ok'])) {

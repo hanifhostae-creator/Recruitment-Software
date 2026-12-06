@@ -5,7 +5,7 @@ $done = g('done');
 $F = entdef('candidates')['fields'];
 $F['email']['label'] = 'Email';
 $F['cv_file']['label'] = 'Your CV';
-$keys = ['cv_file', 'full_name', 'phone', 'whatsapp', 'email', 'nationality', 'applied_position', 'visa_type', 'visa_expiry', 'passport_no', 'dob', 'qualification', 'experience', 'skills'];
+$keys = ['cv_file', 'full_name', 'phone', 'whatsapp', 'email', 'nationality', 'gender', 'applied_position', 'visa_type', 'visa_expiry', 'passport_no', 'dob', 'qualification', 'experience', 'skills'];
 if (is_post()) {
     if ((int)val("SELECT COUNT(*) FROM audit WHERE action='self-register' AND ip=? AND at>=?", [client_ip(), date('Y-m-d H:i:s', time() - 3600)]) >= 30) { flash('Too many registrations from this connection. Please try again later.', 'bad'); redirect('candidate_register.php'); }
     $d = [];
@@ -14,6 +14,7 @@ if (is_post()) {
     $err = [];
     foreach (['full_name' => 'Full name', 'phone' => 'Phone', 'nationality' => 'Nationality', 'applied_position' => 'Position'] as $k => $l) if ($d[$k] === '') $err[] = $l . ' is required.';
     if ($d['email'] && !filter_var($d['email'], FILTER_VALIDATE_EMAIL)) $err[] = 'The email address is not valid.';
+    if ($d['gender'] && !in_array($d['gender'], ['Male', 'Female'], true)) $d['gender'] = '';
     if ($d['visa_type'] && !in_array($d['visa_type'], ['Visit', 'Cancel', 'Employment', 'Family', 'Sponsor', 'Other'], true)) $err[] = 'Choose a visa type.';
     foreach (['visa_expiry', 'dob'] as $k) if ($d[$k] && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $d[$k])) $d[$k] = '';
     if (!$err && (val('SELECT id FROM candidates WHERE phone=? AND archived=0', [$d['phone']]) || ($d['email'] && val('SELECT id FROM candidates WHERE email=? AND archived=0', [$d['email']])) || ($d['passport_no'] && val('SELECT id FROM candidates WHERE passport_no=? AND archived=0', [$d['passport_no']]))))
@@ -44,7 +45,7 @@ if ($done && !empty($_SESSION['reg_done'])) {
     echo '<div class="reg-wrap"><div class="reg-hero"><span class="reg-ico">' . icon('user-plus', 26) . '</span><div><h1>Register for your interview</h1><p>RH Business Solutions &amp; Marketing Management · Dubai. It takes about 2 minutes. Fields marked * are required.</p></div></div>'
         . '<form method="post" enctype="multipart/form-data" class="card reg-form">' . csrf_field()
         . '<div class="reg-step"><span>1</span><b>Your CV</b><small>Optional — add it and most of the form fills itself.</small></div><div class="grid-form">' . $fld('cv_file', true) . '</div>'
-        . '<div class="reg-step"><span>2</span><b>Your details</b></div><div class="grid-form">' . $fld('full_name') . $fld('phone') . $fld('whatsapp') . $fld('email') . $fld('nationality') . $fld('applied_position') . '</div>'
+        . '<div class="reg-step"><span>2</span><b>Your details</b></div><div class="grid-form">' . $fld('full_name') . $fld('phone') . $fld('whatsapp') . $fld('email') . $fld('nationality') . $fld('gender') . $fld('applied_position') . '</div>'
         . '<div class="reg-step"><span>3</span><b>Visa &amp; passport</b><small>Optional</small></div><div class="grid-form">' . $fld('visa_type') . $fld('visa_expiry') . $fld('passport_no') . $fld('dob') . '</div>'
         . '<div class="reg-step"><span>4</span><b>Experience</b><small>Optional</small></div><div class="grid-form">' . $fld('qualification', true) . $fld('experience', true) . $fld('skills', true) . '</div>'
         . '<div class="form-actions"><button class="btn big">' . icon('check', 16) . ' Submit my registration</button></div><p class="muted small center">Your details are used only for your job application with RH Management.</p></form></div>';

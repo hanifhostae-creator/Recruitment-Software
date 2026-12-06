@@ -122,7 +122,7 @@ function default_roles()
     $std = ['add', 'edit', 'export'];
     return [
         ['Super Admin', 'All modules, Admin Control Centre and the full audit trail.', [], [], 1],
-        ['Reception', 'Registers walk-in candidates, assigns HR, runs queues and manual attendance.', ['reception', 'candidates', 'whatsapp'], ['reception' => ['add', 'edit'], 'candidates' => ['add', 'edit', 'assign'], 'whatsapp' => ['add', 'edit']], 0],
+        ['Reception', 'Registers walk-in candidates, assigns HR, runs queues and manual attendance.', ['reception', 'candidates', 'whatsapp', 'register'], ['register' => ['add', 'edit'], 'reception' => ['add', 'edit'], 'candidates' => ['add', 'edit', 'assign'], 'whatsapp' => ['add', 'edit']], 0],
         ['HR', 'Candidate entry, interviews, file decisions and own progress. No staff attendance.', ['candidates', 'inside', 'fees', 'recruitment'], ['candidates' => ['add', 'edit', 'approve', 'assign', 'export'], 'inside' => ['add', 'edit', 'approve'], 'fees' => [], 'recruitment' => ['add', 'edit', 'approve']], 0],
         ['Deployment', 'Teams, interview locations, deployment payments, final outcomes and file closure.', ['deployment', 'candidates', 'inside'], ['deployment' => ['add', 'edit', 'assign', 'export'], 'candidates' => ['edit', 'assign'], 'inside' => []], 0],
         ['Finance', 'Ledgers, receipts, reconciliation, accounting and invoices.', ['finance', 'accounting', 'invoices', 'fees', 'inside', 'reports', 'paybook', 'travel'], ['finance' => ['add', 'edit', 'finance', 'approve', 'export'], 'accounting' => ['add', 'edit', 'finance', 'export'], 'invoices' => ['add', 'edit', 'finance', 'export'], 'fees' => ['add', 'edit', 'finance', 'export'], 'inside' => ['finance', 'export'], 'paybook' => ['finance'], 'travel' => ['finance']], 0],
@@ -166,6 +166,17 @@ function apply_upgrades()
     apply_upgrades_v12();
     if (!setting('upgrade_v16')) { set_setting('voice_style', '0'); set_setting('upgrade_v16', now()); }
     if (!setting('upgrade_v19')) { set_setting('voice_style', '0'); set_setting('voice_tail', '0'); set_setting('upgrade_v19', now()); }
+    if (!setting('upgrade_v22')) {
+        // v1.18: every team can open the file register (Open File Data); Reception enters previous data. Finance sees amounts.
+        foreach (rows('SELECT * FROM roles WHERE is_super=0') as $r) {
+            $m = json_decode($r['modules'], true) ?: []; $a = json_decode($r['actions'], true) ?: [];
+            if (!in_array('register', $m, true)) $m[] = 'register';
+            $a['register'] = array_values(array_unique(array_merge($a['register'] ?? [], stripos($r['name'], 'Reception') === 0 ? ['add', 'edit'] : (stripos($r['name'], 'Finance') === 0 ? ['finance', 'export'] : []))));
+            upd('roles', $r['id'], ['modules' => json_encode(array_values($m)), 'actions' => json_encode((object)$a)]);
+        }
+        if (setting('amount_users') === null) set_setting('amount_users', json_encode(array_map('intval', array_column(rows("SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name LIKE 'Finance%'"), 'id'))));
+        set_setting('upgrade_v22', now());
+    }
     if (!setting('upgrade_v21')) {
         // v1.12: Travel, Marketing and Outside Operations roles get Daily Reports
         foreach (rows("SELECT * FROM roles WHERE name LIKE 'Travel%' OR name LIKE 'Marketing%' OR name LIKE 'Outside%'") as $r) {

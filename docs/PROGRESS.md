@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.17.0 (3 Dec 2026)
+## Current version: 1.18.0 (6 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -284,7 +284,25 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   Costing lines have **To buy / Bought** (`travel_items.bought`, action `buyitem`); dashboard list "To buy (tickets, visas, hotels…)".
   Travel dashboard and Travel team home: "New client / invoice" tile.
 
+- **v1.18** (6 Dec): **Open File Data** (`register.php`, `inc/modules/register.php`, module `register`, area Inside Hiring) —
+  one sheet-style register in the owner's column order: No. (file / form no.), Date, Candidate name, Reference, Contact,
+  Nationality, Gender, Apply for, Visa status, Fee, Paid, Remaining, HR, File done, Deployment, Job status, Remarks, Final remarks,
+  Entered by. Rows = system candidates (live from candidates + latest inside file + receipts) **plus previous data**. Filters
+  (search, all / files / staff / online / previous, job status, dates, remaining only), coloured status bars, paging, CSV download
+  (perm `export` or Super Admin). **Amounts per person**: setting `amount_users` (JSON user ids), Admin → Team privacy → "Who can see
+  amounts in Open File Data"; `amounts_ok()` in auth.php; field flag `money_view` (engine `field_allowed($f, $ctx)`: amount may be typed
+  on a new record, hidden afterwards for others). **Previous data entry** (entity `previous_files`, prefix OLD-): fee and
+  "paid so far" (new_only), later payments via "Receive payment" (finance perm, receipts on `previous_files`), job status
+  (File open … Placed / Not placed / Refund), company, remarks. **Import Excel sheet** (`t=import`): .xlsx (own reader, first sheet,
+  shared strings, Excel dates) or .csv; header names matched by aliases (f, Date, Candidate Name, Refrence, Contact, Visa Staus, Fee,
+  Paid, Remaining, Status, Remarks, Final Remarks…), check page first, rows with a phone already in previous data skipped.
+  **Online entries**: tab + Reception card "New online registrations" (filled by the candidate), "Entered by" on queues and the
+  candidate page (`entered_by()`). Candidates got a **Gender** field (also on the online form and read from CVs).
+  Upgrade `upgrade_v22`: every non-super role gets `register` (Reception add/edit, Finance finance/export); Finance users preset
+  in `amount_users`. Owner preset includes `register`. Tests: register script 34/34 + crawl (~1,000 pages) on SQLite and MariaDB.
+
 ### Not done yet / ideas for next sessions
+- Previous data → "Move into the system" (create a candidate + inside file from an old record) if the owner wants it.
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
 - Automatic MySQL backup download inside the app (use hPanel → Backups / phpMyAdmin export).
@@ -293,6 +311,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-06 · v1.18.0 · Open File Data register in the owner's sheet format, previous data entry + Excel import, amounts per person, online entries for Reception.
 - 2026-12-03 · v1.17.0 · RH Travel & Tours invoices with own details and numbers, purchase status per line, New client / invoice shortcuts.
 - 2026-12-03 · v1.16.0 · Travel costing sheet per booking with VAT and card charges, automatic profit, charts and printable statements.
 - 2026-11-30 · v1.15.1 · Manage another Super Admin: change password, pause, delete; old sessions end after a password change.

@@ -26,6 +26,15 @@ function me()
     return $u;
 }
 function pw_key($hash) { return substr(hash('sha256', (string)$hash), 0, 16); }
+/** Who sees paid / remaining amounts in the file register and previous data (Admin → Team privacy → Amounts). */
+function amounts_ok()
+{
+    $u = me(); if (!$u) return false;
+    if ((int)$u['is_super'] === 1) return true;
+    static $ids = null;
+    if ($ids === null) $ids = array_map('intval', json_decode((string)setting('amount_users', '[]'), true) ?: []);
+    return in_array((int)$u['id'], $ids, true);
+}
 function is_super() { $u = me(); return $u && (int)$u['is_super'] === 1; }
 /** Owner (simple) view: a Super Admin who sees only the sections ticked for them. null = full view. */
 function simple_view()
@@ -40,7 +49,7 @@ const SIMPLE_ALWAYS = ['dashboard', 'search', 'notifications', 'news', 'mydash']
 /** Technical pages (never in the owner set). */
 const OWNER_TECH = ['admin', 'settings', 'staff', 'audit', 'forms', 'cms', 'media', 'kb', 'support', 'email', 'it', 'accounting', 'erp', 'pos', 'projects', 'selfservice', 'messenger', 'chat'];
 /** The recommended owner set: money, progress, teams and people. */
-const OWNER_PRESET = ['reports', 'attendance', 'dailyreport', 'office', 'finance', 'invoices', 'reception', 'candidates', 'deployment', 'inside', 'fees', 'recruitment', 'outside', 'outside_ops', 'travel', 'paybook', 'marketing', 'crm', 'hrm', 'goals', 'calendar', 'meetings'];
+const OWNER_PRESET = ['register', 'reports', 'attendance', 'dailyreport', 'office', 'finance', 'invoices', 'reception', 'candidates', 'deployment', 'inside', 'fees', 'recruitment', 'outside', 'outside_ops', 'travel', 'paybook', 'marketing', 'crm', 'hrm', 'goals', 'calendar', 'meetings'];
 
 /** Can the current user open a module (and optionally perform an action in it)? */
 function can($mod, $act = null)
