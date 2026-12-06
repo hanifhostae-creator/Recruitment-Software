@@ -441,7 +441,10 @@ function section_of_entity($entity, $id)
 /** Net amount paid (reversals included) for a record. */
 function paid_total($entity, $id, $dir = 'in')
 {
-    return (float)val('SELECT COALESCE(SUM(amount),0) FROM payments WHERE entity=? AND entity_id=? AND direction=?', [$entity, $id, $dir]);
+    $t = (float)val('SELECT COALESCE(SUM(amount),0) FROM payments WHERE entity=? AND entity_id=? AND direction=?', [$entity, $id, $dir]);
+    // a file moved in from previous data carries what was paid before the system (not a receipt, so not in the books)
+    if ($entity === 'inside_files' && $dir === 'in') $t += (float)val('SELECT COALESCE(opening_paid,0) FROM inside_files WHERE id=?', [$id]);
+    return $t;
 }
 function payments_for($entity, $id) { return rows('SELECT * FROM payments WHERE entity=? AND entity_id=? ORDER BY id', [$entity, $id]); }
 

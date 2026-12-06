@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.18.0 (6 Dec 2026)
+## Current version: 1.18.1 (6 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -301,8 +301,15 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   Upgrade `upgrade_v22`: every non-super role gets `register` (Reception add/edit, Finance finance/export); Finance users preset
   in `amount_users`. Owner preset includes `register`. Tests: register script 34/34 + crawl (~1,000 pages) on SQLite and MariaDB.
 
+- **v1.18.1** (6 Dec): Previous data → **Move into the system** (action `move` on `previous_files`, Reception = register add +
+  candidates add). Creates the candidate (source "Previous data", notes keep the OLD- number and remarks) at a stage from the old
+  job status (`prev_target_stage()`): with a fee an inside file is made with `inside_files.opening_paid` = paid so far (old amount +
+  receipts on the old record). `paid_total('inside_files')` adds `opening_paid`, so remaining is right everywhere, but it is not
+  a receipt and not in the books / collections. HR and deployment pre-selected from the old sheet names; choosing deployment runs
+  the normal Deploy action (chat, portal link, notification), otherwise the file waits in Reception → Ready for deployment.
+  Old record gets `moved_to`, is locked, and leaves Open File Data (the system row replaces it). Tests 34/34 + 14/14 both DBs.
+
 ### Not done yet / ideas for next sessions
-- Previous data → "Move into the system" (create a candidate + inside file from an old record) if the owner wants it.
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
 - Automatic MySQL backup download inside the app (use hPanel → Backups / phpMyAdmin export).
@@ -311,6 +318,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-06 · v1.18.1 · Previous data: Move into the system (candidate + file with paid so far, optional deployment assign).
 - 2026-12-06 · v1.18.0 · Open File Data register in the owner's sheet format, previous data entry + Excel import, amounts per person, online entries for Reception.
 - 2026-12-03 · v1.17.0 · RH Travel & Tours invoices with own details and numbers, purchase status per line, New client / invoice shortcuts.
 - 2026-12-03 · v1.16.0 · Travel costing sheet per booking with VAT and card charges, automatic profit, charts and printable statements.

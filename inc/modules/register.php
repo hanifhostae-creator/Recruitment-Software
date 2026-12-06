@@ -2,6 +2,7 @@
 // File register ("Open File Data"): every candidate file in one sheet-style list, plus the previous (paper / Excel) records
 // that Reception enters. Amount columns are shown only to the people the Super Admin chooses (Admin → Team privacy).
 
+const PREV_MOVABLE = ['File open', 'With HR', 'Interview', 'In deployment', 'Selected', 'Placed'];
 const PREV_STATUSES = ['File open', 'With HR', 'In deployment', 'Interview', 'Selected', 'Placed', 'Not placed', 'Refund', 'Closed'];
 
 ent('previous_files', ['label' => 'Previous Data', 'one' => 'Previous record', 'prefix' => 'OLD', 'title' => 'full_name', 'icon' => 'archive', 'financial' => true,
@@ -24,20 +25,26 @@ ent('previous_files', ['label' => 'Previous Data', 'one' => 'Previous record', '
         'company' => ['Placed at (company)', 'text'],
         'remarks' => ['Remarks', 'textarea'],
         'final_remarks' => ['Final remarks', 'text'],
+        'moved_to' => ['Moved into the system as', 'ref:candidates', 'hide'],
     ],
     'list' => ['ref_no', 'sheet_no', 'entry_date', 'full_name', 'phone', 'applied_position', 'job_status'],
     'filters' => ['job_status', 'gender'],
     'list_top' => function () {
         echo '<div class="alert info">' . icon('archive', 15) . ' Records from before the system (old Excel sheets and paper forms). Add them one by one with <b>Add New</b>, or upload the whole sheet with <a href="register.php?t=import"><b>Import Excel sheet</b></a>. They appear in <a href="register.php">Open File Data</a> together with the new files.</div>';
     },
+    'can_edit' => function ($r) { return empty($r['moved_to']); },
     'view' => function ($r) {
+        if (!empty($r['moved_to']) && ($c = row('SELECT id, ref_no, full_name FROM candidates WHERE id=?', [$r['moved_to']]))) echo '<div class="alert ok">' . icon('check-circle', 16) . ' Moved into the system as candidate <a href="' . e(ent_url('candidates', $c['id'])) . '"><b>' . e($c['ref_no']) . ' · ' . e($c['full_name']) . '</b></a>. Work on that record now (deployment, chat, payments). This old record is kept for history.</div>';
+        elseif (in_array($r['job_status'], PREV_MOVABLE, true) && can('register', 'add') && can('candidates', 'add') && g('act') !== 'move') echo '<div class="alert info">' . icon('send', 16) . ' Is this candidate still in process? <a class="btn sm" href="' . e(u('register.php?t=previous', ['a' => 'view', 'id' => $r['id'], 'act' => 'move'])) . '">' . icon('send', 14) . ' Move into the system</a> — then assign deployment, chat and take payments like a new file.</div>';
         if (!amounts_ok()) return;
         $m = prev_money($r);
         echo '<div class="stats">' . stat_tile('Fee', money($m['fee']), 'tag', 'brand') . stat_tile('Paid', money($m['paid']), 'check-circle', 'ok') . stat_tile('Remaining', money(max(0, $m['balance'])), 'clock', $m['balance'] > 0 ? 'warn' : 'ok') . '</div>';
     },
     'view_after' => function ($r, $mod, $base) { if (amounts_ok()) payments_panel('previous_files', $r['id'], $mod, $base); },
     'actions' => [
-        'pay' => pay_action('previous_files', 'Receive payment', 'finance', function ($r) { return amounts_ok() && prev_money($r)['balance'] > 0; }),
+        'move' => ['label' => 'Move into the system', 'icon' => 'send', 'perm' => 'add', 'show' => function ($r) { return empty($r['moved_to']) && in_array($r['job_status'], PREV_MOVABLE, true) && can('candidates', 'add'); },
+            'form' => function ($r) { prev_move_form($r); }, 'do' => function ($r) { return prev_move($r); }],
+        'pay' => pay_action('previous_files', 'Receive payment', 'finance', function ($r) { return empty($r['moved_to']) && amounts_ok() && prev_money($r)['balance'] > 0; }),
     ],
 ]);
 
@@ -46,6 +53,78 @@ function prev_money($r)
 {
     $paid = (float)$r['paid_before'] + paid_total('previous_files', $r['id']);
     return ['fee' => (float)$r['fee'], 'paid' => $paid, 'balance' => round((float)$r['fee'] - $paid, 2)];
+}
+/** Staff member whose name matches the text from the old sheet (for pre-selecting HR / deployment). */
+function staff_by_name($name, $prefix = null)
+{
+    $name = trim((string)$name); if ($name === '') return null;
+    foreach (staff_list($prefix) as $s) if (strcasecmp($s['name'], $name) === 0 || stripos($s['name'], $name) === 0 || strcasecmp($s['username'], $name) === 0) return (int)$s['id'];
+    return null;
+}
+/** Where an old record starts in the system: [candidate stage, needs a file] */
+function prev_target_stage($r)
+{
+    $fee = (float)$r['fee'] > 0;
+    switch ($r['job_status']) {
+        case 'With HR': return ['HR Assigned', false];
+        case 'Interview': case 'In deployment': return [$fee ? 'File Opened' : 'HR Assigned', $fee];
+        case 'Selected': return [$fee ? 'Selected' : 'HR Assigned', $fee];
+        case 'Placed': return [$fee ? 'Placed' : 'HR Assigned', $fee];
+        default: return [$fee ? 'File Opened' : 'New', $fee];
+    }
+}
+function prev_move_form($r)
+{
+    list($stage, $file) = prev_target_stage($r);
+    $hr = staff_by_name($r['hr_name'], 'HR'); $dp = staff_by_name($r['deploy_name']);
+    $team = $r['deploy_name'] ? (int)val('SELECT id FROM deployment_teams WHERE archived=0 AND lower(name)=lower(?)', [trim($r['deploy_name'])]) : 0;
+    $dupe = $r['phone'] ? row('SELECT id, ref_no, full_name FROM candidates WHERE archived=0 AND phone=?', [$r['phone']]) : null;
+    if ($dupe) echo '<div class="alert warn">A candidate with this phone is already in the system: <a href="' . e(ent_url('candidates', $dupe['id'])) . '" target="_blank">' . e($dupe['ref_no'] . ' · ' . $dupe['full_name']) . '</a>. Tick the box below only if this is a different person.</div>';
+    echo '<p>The candidate is created in the system' . ($file ? ' with an inside file: <b>fee</b> and <b>paid so far</b> come across' . (amounts_ok() ? ' (' . e(money(prev_money($r)['fee'])) . ' / paid ' . e(money(prev_money($r)['paid'])) . ')' : '') . ', so the remaining amount is correct' : '') . '. Starts at: ' . badge($stage) . '</p>';
+    echo '<div class="grid-form"><div class="fld"><label>HR officer</label><select name="hr_officer"><option value="">— Choose —</option>';
+    foreach (staff_list('HR') as $s) echo '<option value="' . $s['id'] . '"' . ($hr === (int)$s['id'] ? ' selected' : '') . '>' . e($s['name']) . '</option>';
+    echo '</select>' . ($r['hr_name'] ? '<small class="muted">Old sheet: ' . e($r['hr_name']) . '</small>' : '') . '</div>';
+    if ($file && in_array($stage, ['File Opened'], true)) {
+        echo '<div class="fld"><label>Deployment team</label><select name="team_id"><option value="">— None —</option>';
+        foreach (rows('SELECT * FROM deployment_teams WHERE archived=0 ORDER BY name') as $t) echo '<option value="' . $t['id'] . '"' . ($team === (int)$t['id'] ? ' selected' : '') . '>' . e($t['name']) . '</option>';
+        echo '</select></div><div class="fld"><label>Deployment officer</label>' . deploy_select('deploy_officer', $dp) . ($r['deploy_name'] ? '<small class="muted">Old sheet: ' . e($r['deploy_name']) . '</small>' : '') . '</div>';
+        echo '<div class="fld wide"><small class="muted">Choose a team or officer to send the candidate to Deployment straight away (chat opens, portal link is made and the team is notified). Leave empty to keep it in Reception\'s "Ready for deployment" queue.</small></div>';
+    }
+    if ($file && (float)$r['fee'] > prev_money($r)['paid']) echo '<div class="fld"><label>Remaining payment date</label><input type="date" name="next_pay_date"></div>';
+    echo '</div>' . ($dupe ? '<label class="check"><input type="checkbox" name="_dupe_ok" value="1"> This is a different person — create anyway</label>' : '')
+        . '<div class="form-actions"><button class="btn">' . icon('send', 15) . ' Move into the system</button></div>';
+}
+function prev_move($r)
+{
+    if (!empty($r['moved_to'])) return 'This record has already been moved.';
+    if (!can('candidates', 'add')) return 'Your role cannot add candidates.';
+    if ($r['phone'] && !p('_dupe_ok') && val('SELECT id FROM candidates WHERE archived=0 AND phone=?', [$r['phone']])) return 'A candidate with this phone is already in the system. Tick the box if this is a different person.';
+    list($stage, $file) = prev_target_stage($r);
+    $hr = (int)p('hr_officer') ?: null;
+    if ($hr && !in_array($hr, array_map('intval', array_column(staff_list(), 'id')), true)) $hr = null;
+    $visa = null; foreach (['Visit', 'Cancel', 'Employment', 'Family', 'Sponsor'] as $v) if (stripos((string)$r['visa_status'], $v) === 0) $visa = $v;
+    $pos = trim((string)$r['applied_position']) ?: 'Other';
+    $m = prev_money($r);
+    $cid = ins('candidates', ['ref_no' => next_number('CAN'), 'full_name' => $r['full_name'], 'phone' => $r['phone'] ?: '-', 'nationality' => $r['nationality'] ?: 'Other', 'gender' => $r['gender'] ?: null, 'applied_position' => $pos,
+        'visa_type' => $visa, 'through_whom' => $r['reference'] ?: 'self', 'source' => 'Previous data', 'hr_officer' => $hr, 'stage' => $stage, 'file_decision' => $file ? 'Yes' : null,
+        'interview_status' => $file ? 'Selected' : null, 'final_outcome' => in_array($stage, ['Selected', 'Placed'], true) ? 'Selected' : null, 'final_reason' => $r['final_remarks'] ?: ($r['company'] ? 'Placed at ' . $r['company'] : null),
+        'notes' => trim('From previous data ' . $r['ref_no'] . ($r['sheet_no'] ? ' (form ' . $r['sheet_no'] . ')' : '') . '. ' . (string)$r['remarks']), 'created_by' => me()['id'], 'created_at' => now(), 'archived' => 0]);
+    ins('stage_history', ['entity' => 'candidates', 'entity_id' => $cid, 'from_stage' => null, 'to_stage' => $stage, 'reason' => 'Moved in from previous data ' . $r['ref_no'], 'by_user' => me()['id'], 'by_name' => me()['name'], 'at' => now()]);
+    if ($file) {
+        $fid = ins('inside_files', ['ref_no' => next_number('IN-FILE'), 'candidate_id' => $cid, 'agreed_total' => $m['fee'], 'currency' => 'AED', 'advance_amount' => 0, 'opening_paid' => $m['paid'], 'pay_method' => 'Cash',
+            'next_pay_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)p('next_pay_date')) ? p('next_pay_date') : null, 'hr_owner' => $hr, 'status' => 'Open', 'skills' => null, 'created_by' => me()['id'], 'created_at' => now(), 'archived' => 0]);
+        audit('create', 'inside_files', $fid, null, ['candidate_id' => $cid, 'agreed_total' => $m['fee'], 'opening_paid' => $m['paid'], 'from' => $r['ref_no']]);
+    }
+    upd('previous_files', $r['id'], ['moved_to' => $cid, 'updated_at' => now(), 'updated_by' => me()['id']]);
+    audit('moved-to-system', 'previous_files', $r['id'], null, ['candidate' => val('SELECT ref_no FROM candidates WHERE id=?', [$cid]), 'stage' => $stage]);
+    if ($hr && $stage === 'HR Assigned') notify_msg($hr, 'hr_new', ['name' => $r['full_name'], 'position' => $pos], ent_url('candidates', $cid));
+    $msg = 'Moved into the system as ' . e(val('SELECT ref_no FROM candidates WHERE id=?', [$cid])) . '.';
+    if ($file && $stage === 'File Opened' && ((int)p('team_id') || (int)p('deploy_officer')) && can('candidates', 'assign')) {
+        $res = entdef('candidates')['actions']['deploy']['do'](row('SELECT * FROM candidates WHERE id=?', [$cid]));
+        if (is_string($res)) $msg .= ' Deployment was not assigned: ' . e($res);
+        else $msg .= ' ' . $res['msg'];
+    } elseif ($file && $stage === 'File Opened') $msg .= ' It is waiting in Reception → Ready for deployment.';
+    return ['msg' => $msg, 'go' => ent_url('candidates', $cid)];
 }
 /** Who made the candidate entry: a staff member, or the candidate through the online link. */
 function entered_by($c)
@@ -75,7 +154,7 @@ function register_rows(array $f)
     $out = [];
     if ($f['kind'] !== 'previous') {
         $sql = "SELECT c.*, fl.id AS fid, fl.ref_no AS fref, fl.agreed_total, fl.created_at AS fdate, fl.deploy_owner AS fdeploy,
-                (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.entity='inside_files' AND p.entity_id=fl.id AND p.direction='in') AS paid
+                (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.entity='inside_files' AND p.entity_id=fl.id AND p.direction='in') + COALESCE(fl.opening_paid,0) AS paid
             FROM candidates c LEFT JOIN inside_files fl ON fl.id=(SELECT MAX(x.id) FROM inside_files x WHERE x.candidate_id=c.id AND x.archived=0)
             WHERE c.archived=0";
         $p = [];
@@ -95,7 +174,7 @@ function register_rows(array $f)
         }
     }
     if ($f['kind'] === 'all' || $f['kind'] === 'previous') {
-        $sql = 'SELECT * FROM previous_files WHERE archived=0'; $p = [];
+        $sql = 'SELECT * FROM previous_files WHERE archived=0 AND moved_to IS NULL'; $p = [];
         if ($f['from']) { $sql .= ' AND entry_date>=?'; $p[] = $f['from']; }
         if ($f['to']) { $sql .= ' AND entry_date<=?'; $p[] = $f['to']; }
         if ($f['q'] !== '') { $sql .= ' AND (full_name LIKE ? OR phone LIKE ? OR ref_no LIKE ? OR sheet_no LIKE ?)'; array_push($p, ...array_fill(0, 4, '%' . $f['q'] . '%')); }

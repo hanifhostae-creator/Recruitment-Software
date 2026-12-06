@@ -110,6 +110,7 @@ ent('inside_files', ['scope' => function () { return file_scope(); }, 'label' =>
         'hr_owner' => ['HR owner', 'user'],
         'deploy_owner' => ['Deployment owner', 'user'],
         'skills' => ['Skills / experience summary', 'textarea'],
+        'opening_paid' => ['Paid before the system', 'money', 'hide'],
         'status' => ['File status', 'enum:Open|Closed', 'hide'],
         'outcome' => ['Closure outcome', 'text', 'hide'],
         'close_reason' => ['Close reason', 'text', 'hide'],
