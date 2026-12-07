@@ -191,10 +191,10 @@ if (is_post()) {
 
 page_start('Admin Control Centre', 'admin');
 page_head('Admin Control Centre', 'settings', 'Configure lists, custom fields, archive and restore, roles, settings and backups — no developer needed.');
-$tabs = ['ring' => 'Ring staff', 'owner' => 'Owner view', 'travel' => 'Travel invoice', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'chatfeat' => 'Chat features', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
+$tabs = ['owner' => 'Owner view', 'travel' => 'Travel invoice', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'chatfeat' => 'Chat features', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
 $tabIcons = ['ring' => 'bell', 'chatfeat' => 'phone', 'owner' => 'star', 'travel' => 'plane', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
 echo '<nav class="tabs pro">';
-foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . ($k === 'ring' ? ' hl' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
+foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
 echo '</nav>';
 
 if ($t === 'options') {
@@ -394,14 +394,6 @@ if ($t === 'office') {
     foreach (['' => ['Standard (recommended)', $_SERVER['REMOTE_ADDR'] ?? ''], 'HTTP_CF_CONNECTING_IP' => ['Cloudflare', $_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''], 'HTTP_X_FORWARDED_FOR' => ['X-Forwarded-For', $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''], 'HTTP_X_REAL_IP' => ['X-Real-IP', $_SERVER['HTTP_X_REAL_IP'] ?? '']] as $k => $v)
         echo '<label class="check"><input type="radio" name="ip_header" value="' . $k . '"' . ($hdr === $k ? ' checked' : '') . '> ' . e($v[0]) . ' — <span class="ref">' . e($v[1] ?: 'not sent') . '</span></label>';
     echo '</div><div class="form-actions"><button class="btn ghost">Save</button></div></form></details>';
-}
-if ($t === 'ring') {
-    echo ring_staff_panel('admin.php?t=ring');
-    $calls = rows('SELECT * FROM office_calls WHERE archived=0 ORDER BY id DESC LIMIT 15');
-    card_open(icon('clock', 17) . ' Recent calls', '<a class="btn ghost sm" href="office.php">Call &amp; Announce</a>');
-    echo simple_table(['When', 'Staff', 'Called by', 'Message', 'Answer'], array_map(function ($c) { return [e(dtfmt($c['created_at'])), '<b>' . e(user_name($c['to_user'])) . '</b>', e(user_name($c['from_user'])), e($c['message'] ?: '—'),
-        $c['status'] === 'Coming' ? badge('Coming') . ' <small class="muted">' . e(substr((string)$c['answered_at'], 11, 5)) . '</small>' : ($c['status'] === 'Waiting' ? '<span class="badge b-warn">Waiting…</span>' : badge('Closed'))]; }, $calls), 'No calls yet.');
-    card_close();
 }
 if ($t === 'chatfeat') {
     $F = chat_features(); $turn = json_decode((string)setting('call_turn', ''), true) ?: [];
