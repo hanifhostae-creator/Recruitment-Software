@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.18.1 (6 Dec 2026)
+## Current version: 1.19.0 (7 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -309,7 +309,24 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   the normal Deploy action (chat, portal link, notification), otherwise the file waits in Reception → Ready for deployment.
   Old record gets `moved_to`, is locked, and leaves Open File Data (the system row replaces it). Tests 34/34 + 14/14 both DBs.
 
+- **v1.19** (7 Dec): **Voice and video calls in the candidate chat** — WebRTC browser to browser (`assets/call.js`), signaling by
+  polling `call.php` (`do=start|poll|accept|signal|end`; staff session or candidate portal session; entities `chat_calls`
+  (Ringing/Active/Ended/Missed/Declined/Cancelled, duration) and `call_signals`). Staff ring for candidate calls only if they are
+  in the candidate's deployment team (`call_listen_staff()`, body `data-callpoll`); first to answer wins. Full-screen call screen
+  (incoming ring made with WebAudio + vibrate, accept/decline, mute, camera off, flip camera, timer, make small). Each call
+  leaves one line in the chat (`[[call:kind:status:seconds]]`, shown with `call_pill()`, `chat_preview()` for lists/alerts);
+  missed candidate calls notify the team; candidate gets "Missed call" alert. STUN = Google; optional TURN relay in admin
+  (setting `call_turn`). **Chat features on/off** (Admin → Chat features, setting `chat_features`, `chat_feature($k,$side)`):
+  voice calls, video calls, voice messages, photos, documents, location (staff / candidate), WhatsApp and phone buttons
+  (staff); calls need both sides on; uploads blocked server-side (`chat_upload_blocked()`). Chat box larger (full-height
+  layout, wider messages, header buttons wrap). **Ring staff** for Super Admins (main and owner view): gold "Ring staff"
+  button in the top bar (popover), highlighted first tab in Admin Control Centre, panel on the dashboard
+  (`ring_staff_panel()`: dropdown grouped by in office / checked out / not checked in, optional message → `office_call()`,
+  `_back` returns to the page). Tests: calls API 33/33, real two-browser video call (Playwright fake devices) connected,
+  register 34/34, move 14/14, crawls — SQLite and MariaDB.
+
 ### Not done yet / ideas for next sessions
+- Calls on very strict networks need a TURN server (Admin → Chat features); without it a few networks cannot connect.
 - Per-user permission overrides (today: roles; duplicate a role per person if needed).
 - Two-factor login (spec says not included; can be added later).
 - Automatic MySQL backup download inside the app (use hPanel → Backups / phpMyAdmin export).
@@ -318,6 +335,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-07 · v1.19.0 · Voice/video calls inside the candidate chat, chat features on/off by admin, larger chat, Ring staff for both Super Admins.
 - 2026-12-06 · v1.18.1 · Previous data: Move into the system (candidate + file with paid so far, optional deployment assign).
 - 2026-12-06 · v1.18.0 · Open File Data register in the owner's sheet format, previous data entry + Excel import, amounts per person, online entries for Reception.
 - 2026-12-03 · v1.17.0 · RH Travel & Tours invoices with own details and numbers, purchase status per line, New client / invoice shortcuts.

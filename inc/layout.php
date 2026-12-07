@@ -76,6 +76,10 @@ function icon($name, $size = 18)
         'tag' => '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
         'eye' => '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
         'video' => '<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/>',
+        'video-off' => '<path d="M16 16v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5 0h3a2 2 0 0 1 2 2v3l6-3v10"/><path d="m2 2 20 20"/>',
+        'mic-off' => '<path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.6"/><path d="M19 10v2a7 7 0 0 1-.6 2.9M5 10v2a7 7 0 0 0 12 5M12 19v3"/>',
+        'phone-off' => '<path d="M10.7 13.3a11 11 0 0 0 4.8 2.2L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 6.5 15.4M4.3 12.5A17 17 0 0 1 3 5a2 2 0 0 1 2-2h4l2 5-2.5 1.5"/><path d="m2 2 20 20"/>',
+        'speaker' => '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
         'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/>',
         'help' => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.2-2.4 3.7M12 17v.5"/>',
         'building' => '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3"/>',
@@ -109,7 +113,7 @@ function page_start($title, $active = null, $showFlash = true)
     $u = me();
     html_head($title);
     $since = $u ? (int)val('SELECT COALESCE(MAX(id),0) FROM notifications WHERE user_id=?', [$u['id']]) : 0;
-    echo '<body class="app" data-v="' . APP_VERSION . '" data-voice="' . voice_style() . '"' . ($u ? ' data-poll="poll.php" data-since="' . $since . '"' : '') . '><a class="skip" href="#main">Skip to content</a><div class="shell">';
+    echo '<body class="app" data-v="' . APP_VERSION . '" data-voice="' . voice_style() . '"' . ($u ? ' data-poll="poll.php" data-since="' . $since . '" data-csrf="' . e(csrf_token()) . '"' . (function_exists('call_listen_staff') && call_listen_staff() ? ' data-callpoll' : '') : '') . '><a class="skip" href="#main">Skip to content</a><div class="shell">';
     // sidebar
     echo '<aside class="side" id="side"><a class="brand" href="index.php"><img src="assets/img/rh-mark.png" alt=""><span><b>RH Management</b><small>Business Management System</small></span></a><nav class="nav">';
     $by = [];
@@ -138,6 +142,10 @@ function page_start($title, $active = null, $showFlash = true)
         else echo '<span class="att-done">' . icon('check-circle', 15) . ' ' . e(substr($att['check_in'], 11, 5)) . '–' . e(substr($att['check_out'], 11, 5)) . '</span>' . (att_testing() && $okNet ? '<button class="btn ghost sm" name="_att" value="in" title="Testing mode is on">' . icon('refresh', 14) . '<span> Check in again</span></button>' : '');
         echo '</form>';
         }
+        if (is_super() && function_exists('ring_staff_panel') && can('office')) {
+            $here = basename($_SERVER['SCRIPT_NAME']) . (!empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : '');
+            echo '<details class="ring-top"><summary class="btn gold sm" title="Ring a staff member to your office">' . icon('bell', 15) . '<span> Ring staff</span></summary><div class="ring-pop">' . ring_staff_panel($here, true) . '</div></details>';
+        }
         echo sound_button() . '<button class="icon-btn" data-theme-toggle aria-label="Toggle dark mode">' . icon('moon', 19) . '</button>'
             . '<div class="notif-wrap"><button type="button" class="icon-btn bell" data-notif-btn aria-haspopup="true" aria-expanded="false" aria-label="Notifications">' . icon('bell', 19) . '<span class="dot" data-bell-dot' . ($unread ? '' : ' hidden') . '>' . ($unread > 99 ? '99+' : $unread) . '</span></button>'
             . '<div class="notif-pop" data-notif-pop hidden><div class="np-h"><div><b>Notifications</b><span class="live"><i></i> Live</span></div><form method="post" action="notifications.php">' . csrf_field() . '<button class="np-mark">' . icon('check', 13) . ' Mark all read</button></form></div>'
@@ -160,7 +168,7 @@ function page_start($title, $active = null, $showFlash = true)
 function page_end()
 {
     echo '</main><footer class="foot">© ' . date('Y') . ' ' . e(setting('company_name', 'RH Business Solutions & Marketing Management')) . ' · Dubai, UAE</footer></div></div><div id="toasts" class="toasts" aria-live="polite"></div><div id="confirm" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><h3>Please confirm</h3><p data-msg></p><div class="modal-a"><button class="btn ghost" data-no>Cancel</button><button class="btn danger" data-yes>Confirm</button></div></div></div>'
-        . '<script src="assets/app.js?v=' . APP_VERSION . '"></script></body></html>';
+        . '<script src="assets/app.js?v=' . APP_VERSION . '"></script><script src="assets/call.js?v=' . APP_VERSION . '"></script></body></html>';
 }
 
 /** Page header with optional buttons. */
@@ -175,7 +183,7 @@ function portal_start($title, $portalName, array $nav = [], $active = '', $logou
     html_head($title);
     $poll = !empty($_SESSION['portal']) && $_SESSION['portal']['type'] === 'candidate';
     $since = $poll ? (int)val("SELECT COALESCE(MAX(id),0) FROM chat_messages WHERE candidate_id=? AND sender_type='Staff'", [$_SESSION['portal']['id']]) : 0;
-    echo '<body data-v="' . APP_VERSION . '" class="portal' . ($nav && is_array(reset($nav)) ? ' p-app' : '') . '" data-voice="' . voice_style() . '"' . ($poll ? ' data-poll="poll.php" data-since="' . $since . '"' : '') . '><header class="p-top"><a class="brand" href="?"><img src="assets/img/rh-mark.png" alt=""><span><b>RH Management</b><small>' . e($portalName) . '</small></span></a>';
+    echo '<body data-v="' . APP_VERSION . '" class="portal' . ($nav && is_array(reset($nav)) ? ' p-app' : '') . '" data-voice="' . voice_style() . '"' . ($poll ? ' data-poll="poll.php" data-since="' . $since . '" data-csrf="' . e(csrf_token()) . '"' . (function_exists('chat_feature') && (chat_feature('call_audio', 'candidate') || chat_feature('call_video', 'candidate')) ? ' data-callpoll' : '') : '') . '><header class="p-top"><a class="brand" href="?"><img src="assets/img/rh-mark.png" alt=""><span><b>RH Management</b><small>' . e($portalName) . '</small></span></a>';
     if ($nav) {
         echo '<nav class="p-nav">';
         foreach ($nav as $k => $l) {
@@ -191,7 +199,7 @@ function portal_start($title, $portalName, array $nav = [], $active = '', $logou
 }
 function portal_end()
 {
-    echo '</main><footer class="foot">© ' . date('Y') . ' RH Business Solutions &amp; Marketing Management · Dubai, UAE · <a href="mailto:info@rhmanagements.com">info@rhmanagements.com</a></footer><div id="toasts" class="toasts" aria-live="polite"></div><script src="assets/app.js?v=' . APP_VERSION . '"></script></body></html>';
+    echo '</main><footer class="foot">© ' . date('Y') . ' RH Business Solutions &amp; Marketing Management · Dubai, UAE · <a href="mailto:info@rhmanagements.com">info@rhmanagements.com</a></footer><div id="toasts" class="toasts" aria-live="polite"></div><script src="assets/app.js?v=' . APP_VERSION . '"></script><script src="assets/call.js?v=' . APP_VERSION . '"></script></body></html>';
 }
 
 function sound_button()

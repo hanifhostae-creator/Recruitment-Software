@@ -24,7 +24,8 @@ if ($cid && is_post() && p('do') === 'sendlink') {
 if ($cid && is_post()) {
     if (!chat_can($cid)) deny('You do not have permission to open this chat. Only the assigned deployment team can, unless the Super Admin grants access.');
     $body = mb_substr(p('body'), 0, 4000);
-    list($path, $err) = upload_file('file', 'chat', false, CHAT_TYPES);
+    $blocked = chat_upload_blocked('staff');
+    list($path, $err) = $blocked ? [null, $blocked] : upload_file('file', 'chat', false, CHAT_TYPES);
     if ($err) flash($err, 'bad');
     elseif ($body === '' && !$path) flash('Write a message or attach a file.', 'bad');
     else { chat_add($cid, 'Staff', $u['id'], $body, $path); if (!chat_is_participant($cid)) audit('chat-send', 'candidates', $cid); }
@@ -44,7 +45,7 @@ $convs = rows("SELECT c.id, c.full_name, c.ref_no, c.stage,
 echo '<div class="card chat' . ($cid && can('candidates') ? ' work' : '') . ($cid ? ' has-open' : '') . '"><div class="chat-list">';
 if (!$convs) echo '<p class="muted pad">No conversations yet. A chat appears here when a candidate is assigned to you or your team.</p>';
 foreach ($convs as $c) {
-    $last = $c['last_id'] ? (string)val('SELECT body FROM chat_messages WHERE id=?', [$c['last_id']]) : '';
+    $last = $c['last_id'] ? chat_preview(val('SELECT body FROM chat_messages WHERE id=?', [$c['last_id']])) : '';
     $mine = in_array((int)$u['id'], chat_participants($c['id']), true);
     echo '<a class="' . ($cid === (int)$c['id'] ? 'on' : '') . '" href="?c=' . $c['id'] . '"><span class="avatar">' . e(strtoupper(substr($c['full_name'], 0, 1))) . '</span><span style="flex:1;min-width:0"><b style="color:var(--ink)">' . e($c['full_name']) . '</b><br><small class="muted">' . e($last !== '' ? mb_strimwidth($last, 0, 34, '…') : $c['ref_no'] . ' · ' . $c['stage']) . '</small></span>' . ($mine && $c['unread'] ? '<span class="count">' . (int)$c['unread'] . '</span>' : '') . '</a>';
 }
@@ -58,10 +59,11 @@ else {
     if (!$isPart && empty($_SESSION['chat_viewed_' . $cid])) { audit('chat-view', 'candidates', $cid, null, null, 'Opened by a non-participant with permission'); $_SESSION['chat_viewed_' . $cid] = 1; }
     $st = portal_state($cid);
     $wa = wa_link($c['whatsapp'] ?: $c['phone']);
-    echo '<div class="chat-head"><a class="ch-back" href="chat.php" aria-label="All chats">' . icon('arrow-left', 18) . '</a><span class="avatar">' . e(strtoupper(substr($c['full_name'], 0, 1))) . '</span><div class="ch-name"><b>' . e($c['full_name']) . '</b><small>' . e($c['applied_position']) . ' · ' . ($st['active'] ? '<span class="dot-ok"></span> Portal active' : '<span class="dot-wait"></span> Portal not active yet') . '</small></div><div class="ch-acts">'
-        . ($wa ? '<a class="btn wa sm" href="' . e($wa) . '" target="_blank" rel="noopener" title="Chat on WhatsApp">' . icon('whatsapp', 15) . ' <span>WhatsApp</span></a>' : '')
-        . '<a class="btn ghost sm" href="tel:' . e(preg_replace('/[^\d+]/', '', $c['phone'])) . '" title="Call">' . icon('phone', 15) . '</a>'
-        . (can('candidates') ? '<a class="btn ghost sm hide-m" href="' . e(ent_url('candidates', $cid)) . '">Open candidate</a>' : '') . '</div></div>'
+    echo '<div class="chat-head" data-call-name="' . e($c['full_name']) . '"><a class="ch-back" href="chat.php" aria-label="All chats">' . icon('arrow-left', 18) . '</a><span class="avatar">' . e(strtoupper(substr($c['full_name'], 0, 1))) . '</span><div class="ch-name"><b>' . e($c['full_name']) . '</b><small>' . e($c['applied_position']) . ' · ' . ($st['active'] ? '<span class="dot-ok"></span> Portal active' : '<span class="dot-wait"></span> Portal not active yet') . '</small></div><div class="ch-acts">'
+        . ($st['active'] ? call_buttons($cid, 'staff') : '')
+        . ($wa && chat_feature('whatsapp', 'staff') ? '<a class="btn wa sm" href="' . e($wa) . '" target="_blank" rel="noopener" title="Chat on WhatsApp">' . icon('whatsapp', 15) . ' <span>WhatsApp</span></a>' : '')
+        . (chat_feature('phone', 'staff') ? '<a class="btn ghost sm" href="tel:' . e(preg_replace('/[^\d+]/', '', $c['phone'])) . '" title="Call the mobile number">' . icon('phone', 15) . ' <span>Mobile</span>' . '</a>' : '')
+        . (can('candidates') && !function_exists('deployment_panel') ? '<a class="btn ghost sm hide-m" href="' . e(ent_url('candidates', $cid)) . '">Open candidate</a>' : '') . '</div></div>'
         . '<p class="muted small ch-team">' . icon('lock', 13) . ' Private · Deployment team: ' . e($parts ? implode(', ', array_map('user_name', $parts)) : 'not assigned yet') . '</p>';
     if (!$isPart) echo '<div class="alert warn" style="margin:10px 16px 0">You are viewing this chat with special permission. Your access is recorded in the audit log.</div>';
     if (!$st['active'] && can('candidates', 'assign')) {
@@ -74,8 +76,8 @@ else {
         echo '<form method="post" action="chat.php?c=' . $cid . '">' . csrf_field() . '<input type="hidden" name="do" value="sendlink"><button class="btn sm">' . icon('send', 14) . ' ' . ($st['link'] ? 'Email the link again' : 'Send portal link') . '</button></form></div></div>';
     }
     echo '<div class="msgs" id="msgs">' . chat_messages_html($cid, 'staff') . '</div>'
-        . ($st['active'] ? chat_composer('chat.php?c=' . $cid, 'Type a message…') : '<div class="composer-off">' . icon('lock', 15) . ' Messages open as soon as the candidate activates the portal. Until then, use WhatsApp' . ($wa ? '' : ' or phone') . '.</div>')
-        . '<script nonce="' . csp_nonce() . '">(function(){var m=document.getElementById("msgs"),last=m.innerHTML;m.scrollTop=m.scrollHeight;setInterval(function(){if(document.hidden)return;fetch("chat.php?c=' . $cid . '&frag=1",{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.ok?r.text():null}).then(function(h){if(h!==null&&h!==last){var atEnd=m.scrollHeight-m.scrollTop-m.clientHeight<80;m.innerHTML=h;last=h;if(atEnd)m.scrollTop=m.scrollHeight}}).catch(function(){})},8000)})();</script>';
+        . ($st['active'] ? chat_composer('chat.php?c=' . $cid, 'Type a message…', 'staff') : '<div class="composer-off">' . icon('lock', 15) . ' Messages open as soon as the candidate activates the portal. Until then, use WhatsApp' . ($wa ? '' : ' or phone') . '.</div>')
+        . '<script nonce="' . csp_nonce() . '">(function(){var m=document.getElementById("msgs"),last=m.innerHTML;m.scrollTop=m.scrollHeight;function rf(){fetch("chat.php?c=' . $cid . '&frag=1",{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.ok?r.text():null}).then(function(h){if(h!==null&&h!==last){var atEnd=m.scrollHeight-m.scrollTop-m.clientHeight<80;m.innerHTML=h;last=h;if(atEnd)m.scrollTop=m.scrollHeight}}).catch(function(){})}window.rhChatRefresh=rf;setInterval(function(){if(!document.hidden)rf()},6000)})();</script>';
 }
 echo '</div>';
 if ($cid && can('candidates') && function_exists('deployment_panel')) echo deployment_panel(row('SELECT * FROM candidates WHERE id=?', [$cid]));

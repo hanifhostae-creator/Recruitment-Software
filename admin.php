@@ -158,6 +158,20 @@ if (is_post()) {
         }
         redirect('admin.php?t=office');
     }
+    if ($t === 'chatfeat') {
+        $old = setting('chat_features', '');
+        $new = [];
+        foreach (CHAT_FEATURES as $k => $x) foreach (['staff', 'candidate'] as $side) if (!($side === 'candidate' && in_array($k, CHAT_STAFF_ONLY, true))) $new[$k][$side] = isset($_POST['f'][$k][$side]) ? 1 : 0;
+        set_setting('chat_features', json_encode($new));
+        $turn = ['url' => mb_substr(trim((string)p('turn_url')), 0, 300), 'user' => mb_substr(trim((string)p('turn_user')), 0, 120)];
+        $oldTurn = json_decode((string)setting('call_turn', ''), true) ?: [];
+        $turn['pass'] = p('turn_pass') !== '' ? mb_substr((string)p('turn_pass'), 0, 200) : (string)($oldTurn['pass'] ?? '');
+        if ($turn['url'] === '') $turn = [];
+        elseif (!preg_match('~^(turns?|stun):~', $turn['url'])) { flash('The TURN address must start with turn: or turns:', 'bad'); redirect('admin.php?t=chatfeat'); }
+        set_setting('call_turn', json_encode($turn));
+        audit('chat-features', 'settings', null, ['chat_features' => $old], ['chat_features' => $new, 'turn' => $turn ? $turn['url'] : 'none']);
+        flash('Chat features saved. They apply straight away.'); redirect('admin.php?t=chatfeat');
+    }
     if ($t === 'chat') {
         if (p('revoke')) { q('UPDATE chat_access SET archived=1, updated_at=? WHERE id=?', [now(), (int)p('revoke')]); audit('chat-access-revoke', 'chat_access', (int)p('revoke')); flash('Chat access removed.'); }
         elseif ((int)p('user_id')) {
@@ -177,10 +191,10 @@ if (is_post()) {
 
 page_start('Admin Control Centre', 'admin');
 page_head('Admin Control Centre', 'settings', 'Configure lists, custom fields, archive and restore, roles, settings and backups — no developer needed.');
-$tabs = ['owner' => 'Owner view', 'travel' => 'Travel invoice', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
-$tabIcons = ['owner' => 'star', 'travel' => 'plane', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
+$tabs = ['ring' => 'Ring staff', 'owner' => 'Owner view', 'travel' => 'Travel invoice', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'chatfeat' => 'Chat features', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
+$tabIcons = ['ring' => 'bell', 'chatfeat' => 'phone', 'owner' => 'star', 'travel' => 'plane', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
 echo '<nav class="tabs pro">';
-foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
+foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . ($k === 'ring' ? ' hl' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
 echo '</nav>';
 
 if ($t === 'options') {
@@ -380,6 +394,36 @@ if ($t === 'office') {
     foreach (['' => ['Standard (recommended)', $_SERVER['REMOTE_ADDR'] ?? ''], 'HTTP_CF_CONNECTING_IP' => ['Cloudflare', $_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''], 'HTTP_X_FORWARDED_FOR' => ['X-Forwarded-For', $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''], 'HTTP_X_REAL_IP' => ['X-Real-IP', $_SERVER['HTTP_X_REAL_IP'] ?? '']] as $k => $v)
         echo '<label class="check"><input type="radio" name="ip_header" value="' . $k . '"' . ($hdr === $k ? ' checked' : '') . '> ' . e($v[0]) . ' — <span class="ref">' . e($v[1] ?: 'not sent') . '</span></label>';
     echo '</div><div class="form-actions"><button class="btn ghost">Save</button></div></form></details>';
+}
+if ($t === 'ring') {
+    echo ring_staff_panel('admin.php?t=ring');
+    $calls = rows('SELECT * FROM office_calls WHERE archived=0 ORDER BY id DESC LIMIT 15');
+    card_open(icon('clock', 17) . ' Recent calls', '<a class="btn ghost sm" href="office.php">Call &amp; Announce</a>');
+    echo simple_table(['When', 'Staff', 'Called by', 'Message', 'Answer'], array_map(function ($c) { return [e(dtfmt($c['created_at'])), '<b>' . e(user_name($c['to_user'])) . '</b>', e(user_name($c['from_user'])), e($c['message'] ?: '—'),
+        $c['status'] === 'Coming' ? badge('Coming') . ' <small class="muted">' . e(substr((string)$c['answered_at'], 11, 5)) . '</small>' : ($c['status'] === 'Waiting' ? '<span class="badge b-warn">Waiting…</span>' : badge('Closed'))]; }, $calls), 'No calls yet.');
+    card_close();
+}
+if ($t === 'chatfeat') {
+    $F = chat_features(); $turn = json_decode((string)setting('call_turn', ''), true) ?: [];
+    echo '<form method="post" action="?t=chatfeat">' . csrf_field() . '<div class="card"><div class="card-h"><h3>' . icon('phone', 17) . ' Candidate chat features</h3><span class="muted small">Switch each feature on or off for the deployment team and for candidates</span></div>'
+        . '<div class="feat-grid"><div class="fg-h"><span>Feature</span><span>Deployment team</span><span>Candidate</span></div>';
+    foreach (CHAT_FEATURES as $k => $x) {
+        echo '<div class="fg-r"><span class="fg-n"><i>' . icon($x[1], 18) . '</i><span><b>' . e($x[0]) . '</b><small>' . e($x[2]) . '</small></span></span>';
+        foreach (['staff', 'candidate'] as $side) {
+            if ($side === 'candidate' && in_array($k, CHAT_STAFF_ONLY, true)) { echo '<span class="muted small">—</span>'; continue; }
+            echo '<label class="switch" title="' . e($x[0] . ' · ' . ($side === 'staff' ? 'Deployment team' : 'Candidate')) . '"><input type="checkbox" name="f[' . $k . '][' . $side . ']" value="1"' . (!empty($F[$k][$side]) ? ' checked' : '') . '><i></i></label>';
+        }
+        echo '</div>';
+    }
+    echo '</div><p class="muted small">A call type works only when it is on for <b>both</b> sides. When a call is switched off for the candidate, the candidate cannot call and cannot be called.</p></div>'
+        . '<div class="card"><div class="card-h"><h3>' . icon('wifi', 17) . ' Call connection (optional)</h3></div><p class="muted small">Calls connect directly between the two devices. On most mobile data and home Wi-Fi this works without anything extra. Some office or hotel networks block it; for those you can add a TURN relay server (from any TURN provider). Leave empty if calls work.</p>'
+        . '<div class="grid-form"><div class="fld"><label>TURN address</label><input name="turn_url" value="' . e($turn['url'] ?? '') . '" placeholder="turn:turn.example.com:3478"></div><div class="fld"><label>Username</label><input name="turn_user" value="' . e($turn['user'] ?? '') . '" autocomplete="off"></div>'
+        . '<div class="fld"><label>Password</label><input type="password" name="turn_pass" placeholder="' . (!empty($turn['pass']) ? 'Saved — type to change' : '') . '" autocomplete="new-password"></div></div></div>'
+        . '<div class="form-actions"><button class="btn big">' . icon('check', 16) . ' Save chat features</button></div></form>';
+    $calls = rows('SELECT * FROM chat_calls ORDER BY id DESC LIMIT 15');
+    card_open(icon('clock', 17) . ' Recent chat calls');
+    echo simple_table(['When', 'Candidate', 'Staff', 'Type', 'Started by', 'Result', 'Length'], array_map(function ($c) { return [e(dtfmt($c['created_at'])), e(ent_title('candidates', $c['candidate_id'])), e(user_name($c['staff_id']) ?: '—'), e($c['kind'] === 'video' ? 'Video' : 'Voice'), e($c['started_by']), badge($c['status']), $c['duration'] ? sprintf('%d:%02d', intdiv((int)$c['duration'], 60), $c['duration'] % 60) : '—']; }, $calls), 'No calls yet.');
+    card_close();
 }
 if ($t === 'chat') {
     echo '<div class="alert info">' . icon('lock', 15) . ' Candidate chats are private. Only the assigned deployment officer and team can read them. You (Super Admin) can read any chat, and every view by someone other than the deployment team is written to the audit log. Give another staff member access below.</div><div class="grid g2">';

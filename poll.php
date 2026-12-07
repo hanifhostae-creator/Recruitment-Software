@@ -32,6 +32,11 @@ if (me()) {
     $out['count'] = (int)val("SELECT COUNT(*) FROM chat_messages WHERE candidate_id=? AND sender_type='Staff' AND read_at IS NULL AND archived=0", [$cid]);
     $cc = notif_config()['chat'];
     foreach (rows("SELECT id, body FROM chat_messages WHERE candidate_id=? AND sender_type='Staff' AND id>? AND archived=0 ORDER BY id LIMIT 3", [$cid, $since]) as $m) {
+        if (strpos((string)$m['body'], '[[call:') === 0) {
+            if (!preg_match('/:(missed|cancelled):/', $m['body'])) continue;
+            $out['items'][] = ['id' => (int)$m['id'], 'text' => 'Missed call from your deployment team', 'link' => 'portal.php', 'label' => 'Missed call', 'sound' => $cc['sound'], 'quiet' => false, 'icon' => icon('phone', 18), 'say' => '', 'clip' => '', 'full' => 'You have a missed call from your deployment team.'];
+            continue;
+        }
         $loc = strpos((string)$m['body'], 'Interview location') === 0;
         $full = $loc ? 'You have a new interview invitation. Please check the location in your portal.' : 'You have a new message from your deployment team.';
         $clip = $cc['voice'] ? voice_clip($loc ? 'candidate_location' : 'candidate_chat') : '';

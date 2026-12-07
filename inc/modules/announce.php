@@ -23,6 +23,38 @@ function office_call($uid, $msg = '')
     audit('office-call', 'office_calls', $id, null, ['to' => $u['name'], 'message' => $msg]);
     return (int)$id;
 }
+/** Staff for the "Ring staff" dropdown, with today's attendance. */
+function ring_staff_list()
+{
+    $out = [];
+    foreach (rows("SELECT u.id, u.name, r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.active=1 AND r.is_super=0 ORDER BY u.name") as $s) {
+        $a = attendance_today($s['id']);
+        $s['state'] = $a && !$a['check_out'] ? 'in' : ($a ? 'out' : 'none');
+        $s['since'] = $a ? substr($a['check_in'], 11, 5) : '';
+        $out[] = $s;
+    }
+    return $out;
+}
+/** Highlighted "Ring staff" box: choose a name, press Ring — the person's screen rings and the voice calls them to the office. */
+function ring_staff_panel($back, $compact = false)
+{
+    if (!can('office')) return '';
+    $list = ring_staff_list();
+    $h = '<form method="post" action="office.php?t=call" class="ring-panel' . ($compact ? ' compact' : '') . '">' . csrf_field() . '<input type="hidden" name="_back" value="' . e($back) . '">'
+        . '<div class="rp-ico">' . icon('bell', $compact ? 20 : 28) . '</div><div class="rp-main"><b>Ring staff to the office</b><small>Choose the name and press Ring. Their screen rings and the voice says their name: "please come to the office".</small>'
+        . '<div class="rp-row"><select name="uid" required aria-label="Staff member"><option value="">Choose staff member…</option>';
+    foreach (['in' => 'In the office now', 'out' => 'Checked out', 'none' => 'Not checked in today'] as $st => $lbl) {
+        $grp = array_filter($list, function ($x) use ($st) { return $x['state'] === $st; });
+        if (!$grp) continue;
+        $h .= '<optgroup label="' . e($lbl) . '">';
+        foreach ($grp as $x) $h .= '<option value="' . (int)$x['id'] . '">' . e($x['name'] . ' · ' . $x['role'] . ($st === 'in' ? ' · since ' . $x['since'] : '')) . '</option>';
+        $h .= '</optgroup>';
+    }
+    $h .= '</select><input name="message" maxlength="200" placeholder="Message (optional), e.g. bring the Baku file"><button class="btn gold">' . icon('bell', 16) . ' Ring now</button></div>';
+    $last = row("SELECT * FROM office_calls WHERE archived=0 AND from_user=? AND created_at>=? ORDER BY id DESC LIMIT 1", [me()['id'], date('Y-m-d H:i:s', time() - 3 * 3600)]);
+    if ($last) $h .= '<small class="rp-last">' . icon('clock', 12) . ' Last: <b>' . e(user_name($last['to_user'])) . '</b> at ' . e(substr($last['created_at'], 11, 5)) . ' — ' . ($last['status'] === 'Coming' ? '<span class="ok-t">on the way (' . e(substr((string)$last['answered_at'], 11, 5)) . ')</span>' : ($last['status'] === 'Waiting' ? '<span class="warn-t">waiting for answer…</span>' : 'closed')) . '</small>';
+    return $h . '</div></form>';
+}
 /** Send an announcement to a list of user ids. */
 function announce_send($kind, $title, $body, array $uids, $audience, $needAck)
 {
@@ -86,7 +118,9 @@ mod('office', ['label' => 'Call & Announce', 'icon' => 'megaphone', 'area' => 'C
             if (!is_post()) return;
             if (p('do') === 'close') { q("UPDATE office_calls SET status='Closed', updated_at=? WHERE id=?", [now(), (int)p('id')]); redirect($base); }
             $r = office_call((int)p('uid'), p('message'));
-            flash(is_string($r) ? $r : e(user_name((int)p('uid'))) . ' has been called. Their screen is ringing now.', is_string($r) ? 'bad' : 'ok'); redirect($base);
+            flash(is_string($r) ? $r : e(user_name((int)p('uid'))) . ' has been called. Their screen is ringing now.', is_string($r) ? 'bad' : 'ok');
+            $back = (string)p('_back');
+            redirect(preg_match('~^[a-z_]+\.php(\?[\w=&%.-]*)?$~', $back) ? $back : $base);
         }, 'fn' => function ($base, $mod) {
             echo '<form method="post" action="' . e($base) . '" class="card call-box">' . csrf_field() . '<div class="card-h"><h3>' . icon('bell', 17) . ' Who do you want to call?</h3></div>'
                 . '<div class="fld" style="margin-bottom:14px"><label>Message (optional)</label><input name="message" maxlength="200" placeholder="For example: bring the Baku booking file"></div><div class="call-grid">';

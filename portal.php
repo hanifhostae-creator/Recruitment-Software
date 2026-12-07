@@ -93,7 +93,8 @@ if (is_post()) {
     if ($pg === 'chat') {
         $parts = chat_participants($cid);
         $body = mb_substr(p('body'), 0, 4000);
-        list($path, $err) = upload_file('file', 'chat', false, CHAT_TYPES);
+        $blocked = chat_upload_blocked('candidate');
+        list($path, $err) = $blocked ? [null, $blocked] : upload_file('file', 'chat', false, CHAT_TYPES);
         if (!$parts) flash('The chat opens when your file is assigned to the deployment team.', 'bad');
         elseif ($err) flash($err, 'bad');
         elseif ($body === '' && !$path) flash('Write a message or attach a file.', 'bad');
@@ -139,10 +140,10 @@ if ($pg === 'home') {
     if ($c['stage'] === 'Closed') echo '<div class="banner">' . icon('lock', 20) . ' Your file is closed.</div>';
     foreach ($pending as $l) echo $locCard($l, 'home');
     $parts = chat_participants($cid);
-    echo '<section class="p-chat" id="chat"><div class="p-chat-h"><span class="avatar">' . icon('users', 16) . '</span><div><b>Your deployment team</b><small>' . icon('lock', 11) . ' ' . e($parts ? implode(', ', array_map('user_name', $parts)) : 'Private chat') . '</small></div></div>';
+    echo '<section class="p-chat" id="chat"><div class="p-chat-h"><span class="avatar">' . icon('users', 16) . '</span><div><b>Your deployment team</b><small>' . icon('lock', 11) . ' ' . e($parts ? implode(', ', array_map('user_name', $parts)) : 'Private chat') . '</small></div>' . ($parts ? '<div class="p-chat-acts" data-call-name="Your deployment team">' . call_buttons($cid, 'candidate') . '</div>' : '') . '</div>';
     if (!$parts) echo '<div class="chat-start">' . icon('chat', 30) . '<b>Your chat opens soon</b><span>As soon as your file is given to our deployment team, you can talk to them here.</span></div>';
-    else echo '<div class="msgs" id="msgs">' . chat_messages_html($cid, 'candidate') . '</div>' . chat_composer('portal.php?p=chat', 'Type your message…')
-        . '<script nonce="' . csp_nonce() . '">(function(){var m=document.getElementById("msgs"),last=m.innerHTML;m.scrollTop=m.scrollHeight;setInterval(function(){if(document.hidden)return;fetch("portal.php?p=chat&frag=1",{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.ok?r.text():null}).then(function(h){if(h!==null&&h!==last){var atEnd=m.scrollHeight-m.scrollTop-m.clientHeight<80;m.innerHTML=h;last=h;if(atEnd)m.scrollTop=m.scrollHeight}}).catch(function(){})},8000)})();</script>';
+    else echo '<div class="msgs" id="msgs">' . chat_messages_html($cid, 'candidate') . '</div>' . chat_composer('portal.php?p=chat', 'Type your message…', 'candidate')
+        . '<script nonce="' . csp_nonce() . '">(function(){var m=document.getElementById("msgs"),last=m.innerHTML;m.scrollTop=m.scrollHeight;function rf(){fetch("portal.php?p=chat&frag=1",{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.ok?r.text():null}).then(function(h){if(h!==null&&h!==last){var atEnd=m.scrollHeight-m.scrollTop-m.clientHeight<80;m.innerHTML=h;last=h;if(atEnd)m.scrollTop=m.scrollHeight}}).catch(function(){})}window.rhChatRefresh=rf;setInterval(function(){if(!document.hidden)rf()},6000)})();</script>';
     echo '</section>';
 }
 if ($pg === 'locations') {
