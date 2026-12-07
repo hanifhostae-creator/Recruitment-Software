@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.19.0 (7 Dec 2026)
+## Current version: 1.19.1 (7 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -320,7 +320,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   voice calls, video calls, voice messages, photos, documents, location (staff / candidate), WhatsApp and phone buttons
   (staff); calls need both sides on; uploads blocked server-side (`chat_upload_blocked()`). Chat box larger (full-height
   layout, wider messages, header buttons wrap). **Ring staff** for Super Admins (main and owner view): gold "Ring staff"
-  button in the top bar (popover), highlighted first tab in Admin Control Centre, panel on the dashboard
+  button in the top bar (popover) — since v1.19.1 only there, by the owner's request (no dashboard box, no admin tab)
   (`ring_staff_panel()`: dropdown grouped by in office / checked out / not checked in, optional message → `office_call()`,
   `_back` returns to the page). Tests: calls API 33/33, real two-browser video call (Playwright fake devices) connected,
   register 34/34, move 14/14, crawls — SQLite and MariaDB.
@@ -335,6 +335,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-07 · v1.19.1 · Ring staff only in the top bar (owner's request): removed from the dashboard and the Admin Control Centre tab.
 - 2026-12-07 · v1.19.0 · Voice/video calls inside the candidate chat, chat features on/off by admin, larger chat, Ring staff for both Super Admins.
 - 2026-12-06 · v1.18.1 · Previous data: Move into the system (candidate + file with paid so far, optional deployment assign).
 - 2026-12-06 · v1.18.0 · Open File Data register in the owner's sheet format, previous data entry + Excel import, amounts per person, online entries for Reception.
