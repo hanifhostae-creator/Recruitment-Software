@@ -6,7 +6,7 @@ const ACTIONS = ['add' => 'Add', 'edit' => 'Edit', 'delete' => 'Delete / archive
 /** Screens every staff user may open. */
 const PERSONAL_MODULES = ['news', 'dashboard', 'mydash', 'search', 'tasks', 'notifications', 'messenger', 'calendar', 'selfservice', 'chat'];
 /** Screens only the Super Admin role may open. */
-const SUPER_ONLY = ['office', 'admin', 'audit', 'settings', 'staff'];
+const SUPER_ONLY = ['office', 'admin', 'audit', 'settings', 'staff', 'wainbox'];
 
 /** Logged-in staff user (with role, modules, actions) or null. */
 function me()
@@ -45,7 +45,7 @@ function simple_view()
     return is_array($v) ? $v : null;
 }
 /** Always available in the simple view. */
-const SIMPLE_ALWAYS = ['dashboard', 'search', 'notifications', 'news', 'mydash'];
+const SIMPLE_ALWAYS = ['dashboard', 'search', 'notifications', 'news', 'mydash', 'wainbox'];
 /** Technical pages (never in the owner set). */
 const OWNER_TECH = ['admin', 'settings', 'staff', 'audit', 'forms', 'cms', 'media', 'kb', 'support', 'email', 'it', 'accounting', 'erp', 'pos', 'projects', 'selfservice', 'messenger', 'chat'];
 /** The recommended owner set: money, progress, teams and people. */

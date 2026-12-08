@@ -16,8 +16,20 @@ if ($method === 'GET') {
 if ($method !== 'POST') { http_response_code(405); exit; }
 
 $raw = file_get_contents('php://input');
+// with the app secret saved, accept only requests really signed by WhatsApp
+$appSecret = secret_get('wa_app_secret');
+if ($appSecret !== '') {
+    $sig = (string)($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '');
+    if (!hash_equals('sha256=' . hash_hmac('sha256', $raw, $appSecret), $sig)) {
+        ins('wa_webhook_log', ['at' => now(), 'method' => 'POST', 'body' => mb_substr((string)$raw, 0, 500), 'result' => 'rejected — wrong signature']);
+        http_response_code(401); echo 'Bad signature'; exit;
+    }
+}
 $data = json_decode($raw, true);
 $stored = 0;
+$inbox = 0;
+// WhatsApp Inbox (Super Admins): every number added in wainbox.php
+if (is_array($data) && function_exists('wa_webhook_value')) foreach ($data['entry'] ?? [] as $entry) foreach ($entry['changes'] ?? [] as $ch) $inbox += wa_webhook_value($ch['value'] ?? []);
 if (setting('wa_enabled') === '1' && is_array($data)) {
     foreach ($data['entry'] ?? [] as $entry) foreach ($entry['changes'] ?? [] as $ch) {
         $v = $ch['value'] ?? [];
@@ -35,6 +47,6 @@ if (setting('wa_enabled') === '1' && is_array($data)) {
         }
     }
 }
-ins('wa_webhook_log', ['at' => now(), 'method' => 'POST', 'body' => mb_substr((string)$raw, 0, 4000), 'result' => setting('wa_enabled') === '1' ? "stored $stored message(s)" : 'integration off — ignored']);
+ins('wa_webhook_log', ['at' => now(), 'method' => 'POST', 'body' => mb_substr((string)$raw, 0, 4000), 'result' => trim(($inbox ? "inbox $inbox message(s); " : '') . (setting('wa_enabled') === '1' ? "enquiries $stored message(s)" : ($inbox ? '' : 'no matching number — ignored')), '; ')]);
 header('Content-Type: application/json');
-echo json_encode(['ok' => true, 'stored' => $stored]);
+echo json_encode(['ok' => true, 'stored' => $stored + $inbox]);

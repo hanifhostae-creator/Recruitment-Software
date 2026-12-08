@@ -581,6 +581,7 @@
       if (!d) return;
       var dot = document.querySelector('[data-bell-dot]');
       if (dot) { dot.textContent = d.count > 99 ? '99+' : d.count; if (d.count > 0) dot.removeAttribute('hidden'); else dot.setAttribute('hidden', ''); }
+      if (d.wa !== undefined) document.querySelectorAll('[data-wa-top]').forEach(function (b) { b.textContent = d.wa > 99 ? '99+' : d.wa; if (d.wa > 0) b.removeAttribute('hidden'); else b.setAttribute('hidden', ''); });
       document.querySelectorAll('[data-chat-badge]').forEach(function (b) { var n = d.chat !== undefined ? d.chat : d.count; b.textContent = n; if (n > 0) b.removeAttribute('hidden'); else b.setAttribute('hidden', ''); });
       document.title = (d.count + (d.chat || 0) > 0 ? '(' + (d.count + (d.chat || 0)) + ') ' : '') + baseTitle;
       if (d.items && d.items.length) {

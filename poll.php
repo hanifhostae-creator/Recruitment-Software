@@ -27,6 +27,7 @@ if (me()) {
         $out['items'][] = $item;
     }
     $out['chat'] = chat_unread_total();
+    if (function_exists('wa_unread_total') && wa_allowed()) $out['wa'] = wa_unread_total();
 } elseif (!empty($_SESSION['portal']) && $_SESSION['portal']['type'] === 'candidate') {
     $cid = (int)$_SESSION['portal']['id'];
     $out['count'] = (int)val("SELECT COUNT(*) FROM chat_messages WHERE candidate_id=? AND sender_type='Staff' AND read_at IS NULL AND archived=0", [$cid]);

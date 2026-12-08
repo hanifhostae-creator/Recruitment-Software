@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.19.1 (7 Dec 2026)
+## Current version: 1.20.0 (8 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -324,6 +324,22 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   (`ring_staff_panel()`: dropdown grouped by in office / checked out / not checked in, optional message → `office_call()`,
   `_back` returns to the page). Tests: calls API 33/33, real two-browser video call (Playwright fake devices) connected,
   register 34/34, move 14/14, crawls — SQLite and MariaDB.
+- **WhatsApp Inbox (v1.20.0, Super Admins only — main admin and owner view)** `wainbox.php`, `inc/modules/wainbox.php`,
+  `assets/wainbox.js`. All business WhatsApp numbers (Marketing, Travel & Tour, …) in one WhatsApp-Web-style screen; green
+  "WhatsApp" button with unread badge in the top bar (`poll.php` → `wa`) + sidebar Control → WhatsApp Inbox. Official
+  WhatsApp Business Platform (Cloud API) chosen by the owner — no QR session; each number connected once with a permanent
+  System User token (`secret_put('wa_tok_<id>')`, falls back to shared `wa_token`). Entities `wa_numbers`, `wa_contacts`
+  (chat list + unread), `wa_chat` (messages, status sent/delivered/read/failed, sender). Number chips with unread counts,
+  search, 4-second live refresh, Enter to send, photo/document/audio upload (`/{pnid}/media`), received media downloaded
+  once into `uploads/wa/` (served only via `wainbox.php?media=`; `file.php` blocks `wa/` for others), 24-hour window rule
+  (free text only within 24 h of the customer's last message, else template), "Send template" + "New chat" (template),
+  contact name/note, link to the candidate with the same phone, every reply audited with the sender's name.
+  Setup screen (`wainbox.php?v=setup`): add/edit/remove numbers, Test (checks the number with Meta and subscribes the app to
+  the WABA), one webhook URL + verify token for all numbers, optional App secret (`wa_app_secret`, X-Hub-Signature-256
+  check in `webhook.php`), last webhook calls, step-by-step Meta guide (coexistence, System User token, webhook).
+  `webhook.php` routes by `metadata.phone_number_id` (`wa_webhook_value()`), still feeds the old staff enquiry inbox when
+  `wa_enabled`. Graph base URL setting `wa_graph_base` (default v21.0) lets tests use a local mock. Module key `wainbox` is
+  in `SUPER_ONLY` and `SIMPLE_ALWAYS`. Tests: 49/49 (mock Graph server) + old suites + crawls — SQLite and MariaDB.
 
 ### Not done yet / ideas for next sessions
 - Calls on very strict networks need a TURN server (Admin → Chat features); without it a few networks cannot connect.
@@ -331,10 +347,12 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Two-factor login (spec says not included; can be added later).
 - Automatic MySQL backup download inside the app (use hPanel → Backups / phpMyAdmin export).
 - Chairman Services service list (waiting for the owner).
-- WhatsApp sending through a provider (replies are notes today).
+- WhatsApp: the staff enquiry inbox (`whatsapp.php`) still stores replies as notes; real sending is in the Super Admin WhatsApp Inbox.
+- WhatsApp Inbox: voice-note recording and template picker from Meta (today the template name is typed).
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-08 · v1.20.0 · WhatsApp Inbox for the Super Admins: all business numbers in one WhatsApp-Web-style screen (official Cloud API, permanent connection), top-bar button, setup guide.
 - 2026-12-07 · v1.19.1 · Ring staff only in the top bar (owner's request): removed from the dashboard and the Admin Control Centre tab.
 - 2026-12-07 · v1.19.0 · Voice/video calls inside the candidate chat, chat features on/off by admin, larger chat, Ring staff for both Super Admins.
 - 2026-12-06 · v1.18.1 · Previous data: Move into the system (candidate + file with paid so far, optional deployment assign).
