@@ -166,6 +166,18 @@ function apply_upgrades()
     apply_upgrades_v12();
     if (!setting('upgrade_v16')) { set_setting('voice_style', '0'); set_setting('upgrade_v16', now()); }
     if (!setting('upgrade_v19')) { set_setting('voice_style', '0'); set_setting('voice_tail', '0'); set_setting('upgrade_v19', now()); }
+    if (!setting('upgrade_v23')) {
+        // v1.21: WhatsApp candidate chats — Deployment can read and reply, Reception can read (the admin changes this in Admin → Team access)
+        foreach (rows('SELECT * FROM roles WHERE is_super=0') as $r) {
+            $dep = stripos($r['name'], 'Deploy') === 0; $rec = stripos($r['name'], 'Reception') === 0;
+            if (!$dep && !$rec) continue;
+            $m = json_decode($r['modules'], true) ?: []; $a = json_decode($r['actions'], true) ?: [];
+            if (!in_array('wacand', $m, true)) $m[] = 'wacand';
+            if ($dep) $a['wacand'] = array_values(array_unique(array_merge($a['wacand'] ?? [], ['add'])));
+            upd('roles', $r['id'], ['modules' => json_encode(array_values($m)), 'actions' => json_encode((object)$a)]);
+        }
+        set_setting('upgrade_v23', now());
+    }
     if (!setting('upgrade_v22')) {
         // v1.18: every team can open the file register (Open File Data); Reception enters previous data. Finance sees amounts.
         foreach (rows('SELECT * FROM roles WHERE is_super=0') as $r) {

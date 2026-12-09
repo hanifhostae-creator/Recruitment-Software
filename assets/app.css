@@ -978,3 +978,10 @@ input.autofilled, select.autofilled, textarea.autofilled { background: color-mix
 }
 @media (max-width: 640px) { .wa-top span { display: none; } .wa-th-a .btn span { display: none; } .wa-app { height: calc(100vh - 104px); border-radius: 10px; } .wa-tpl form { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .wa-msg { animation: none; } .wa-send { transition: none; } }
+.acc-table td.c, .acc-table th.c { text-align: center; } .acc-table th.c { font-size: 12px; line-height: 1.35; } .acc-table th .i { color: var(--muted); }
+.acc-steps { padding-left: 20px; margin: 0 0 12px; display: grid; gap: 7px; }
+.wa-shared { color: var(--brand); font-weight: 700; }
+.wa-by.phone { color: var(--muted); font-weight: 600; }
+.wa-readonly { margin: 0; padding: 12px 16px; background: var(--surface-2); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.btn.wa-sys { position: relative; background: #128c7e; border-color: #128c7e; } .btn.wa-sys:hover { background: #0e7368; }
+.btn.wa-sys em { font-style: normal; background: var(--bad); color: #fff; border-radius: 9px; min-width: 18px; padding: 0 5px; font-size: 11px; line-height: 18px; margin-left: 2px; }

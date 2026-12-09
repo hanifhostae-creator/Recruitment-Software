@@ -8,7 +8,10 @@ if (!$f || !$base || !$path || strpos($path, $base . DIRECTORY_SEPARATOR) !== 0 
 
 $allowed = false;
 // WhatsApp Inbox files: only the Super Admins who can open the inbox
-if (strpos($f, 'wa/') === 0) { if (!(function_exists('wa_allowed') && wa_allowed())) { http_response_code(403); exit('You do not have access to this file.'); } }
+if (strpos($f, 'wa/') === 0) {
+    $waNum = val('SELECT number_id FROM wa_chat WHERE media_file=?', [$f]);
+    if (!(function_exists('wa_allowed') && wa_allowed() && $waNum && wa_sees_number($waNum))) { http_response_code(403); exit('You do not have access to this file.'); }
+}
 $chatRow = row('SELECT candidate_id FROM chat_messages WHERE file=?', [$f]);
 if ($chatRow) {
     if (me()) $allowed = chat_can($chatRow['candidate_id']);

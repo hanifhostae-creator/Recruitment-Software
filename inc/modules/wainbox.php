@@ -1,26 +1,58 @@
 <?php
 // WhatsApp Inbox for the Super Admins (owner and partner): all business WhatsApp numbers (Marketing, Travel & Tour, …)
 // in one screen like WhatsApp Web. Uses the official WhatsApp Business Platform (Cloud API): each number is connected
-// once in Meta and stays connected (permanent access token, no QR session that logs out). Staff do not see this inbox.
+// once in Meta and stays connected (permanent access token, no QR session that logs out).
+// Numbers marked "Candidate chats" (e.g. the Deployment number) are also shown to the teams the admin allows
+// (module 'wacand': Deployment and Reception by default); all other numbers stay Super Admin only.
 
 ent('wa_numbers', ['label' => 'WhatsApp Numbers', 'one' => 'WhatsApp number', 'title' => 'name', 'icon' => 'whatsapp', 'related' => false,
     'fields' => ['name' => ['Name (e.g. Marketing, Travel & Tour)', 'text', 'req'], 'phone' => ['WhatsApp number', 'phone'], 'phone_number_id' => ['Phone Number ID (from Meta)', 'text', 'req'],
-        'waba_id' => ['WhatsApp Business Account ID', 'text'], 'color' => ['Colour', 'text'], 'active' => ['Active', 'bool', 'default' => 1], 'last_at' => ['Last message', 'datetime']]]);
+        'waba_id' => ['WhatsApp Business Account ID', 'text'], 'color' => ['Colour', 'text'], 'active' => ['Active', 'bool', 'default' => 1], 'shared' => ['Candidate chats (show to allowed teams)', 'bool'], 'last_at' => ['Last message', 'datetime']]]);
 ent('wa_contacts', ['label' => 'WhatsApp Chats', 'one' => 'WhatsApp chat', 'title' => 'name', 'icon' => 'chat', 'related' => false,
     'fields' => ['number_id' => ['Number', 'int', 'req'], 'contact' => ['Contact number', 'text', 'req'], 'name' => ['Name', 'text'], 'last_id' => ['Last message', 'int'], 'last_at' => ['Last at', 'datetime'],
         'last_in' => ['Last received', 'datetime'], 'unread' => ['Unread', 'int'], 'note' => ['Note', 'text']]]);
 ent('wa_chat', ['label' => 'WhatsApp Messages', 'one' => 'WhatsApp message', 'title' => 'body', 'icon' => 'chat', 'related' => false,
     'fields' => ['number_id' => ['Number', 'int', 'req'], 'contact_id' => ['Chat', 'int', 'req'], 'direction' => ['Direction', 'enum:in|out'], 'kind' => ['Type', 'text'], 'body' => ['Message', 'textarea'],
         'media_id' => ['Media id', 'text'], 'media_mime' => ['Media type', 'text'], 'media_name' => ['File name', 'text'], 'media_file' => ['Saved file', 'text'],
-        'wa_message_id' => ['WhatsApp message id', 'text'], 'status' => ['Status', 'text'], 'error' => ['Error', 'text'], 'sent_by' => ['Sent by', 'user'], 'at' => ['Time', 'datetime']]]);
+        'wa_message_id' => ['WhatsApp message id', 'text'], 'status' => ['Status', 'text'], 'error' => ['Error', 'text'], 'sent_by' => ['Sent by', 'user'], 'via' => ['Sent from', 'text'], 'at' => ['Time', 'datetime']]]);
 
 const WA_COLORS = ['#25d366', '#3d6bff', '#dcaa48', '#e0445f', '#8b5cf6', '#0ea5e9', '#f97316', '#14b8a6'];
 
-function wa_allowed() { return is_super() && can('wainbox'); }
-function wa_numbers($active = true) { return rows('SELECT * FROM wa_numbers WHERE archived=0' . ($active ? ' AND active=1' : '') . ' ORDER BY id'); }
+/** Full inbox (every number + setup): Super Admins. */
+function wa_full() { return is_super() && can('wainbox'); }
+/** Can open the inbox at all: Super Admins, or a team allowed to see candidate chats. */
+function wa_allowed() { return wa_full() || (!is_super() && can('wacand')); }
+function wa_can_reply() { return wa_full() || (!is_super() && can('wacand', 'add')); }
+/** Number ids this user may see (null = all). */
+function wa_num_ids()
+{
+    static $ids = false;
+    if ($ids !== false) return $ids;
+    return $ids = wa_full() ? null : array_map('intval', array_column(rows('SELECT id FROM wa_numbers WHERE archived=0 AND active=1 AND shared=1'), 'id'));
+}
+function wa_scope($col = 'number_id')
+{
+    $ids = wa_num_ids();
+    if ($ids === null) return '';
+    return $ids ? ' AND ' . $col . ' IN (' . implode(',', $ids) . ')' : ' AND 1=0';
+}
+function wa_sees_number($numberId) { $ids = wa_num_ids(); return $ids === null || in_array((int)$numberId, $ids, true); }
+function wa_numbers($active = true) { return rows('SELECT * FROM wa_numbers WHERE archived=0' . ($active ? ' AND active=1' : '') . wa_scope('id') . ' ORDER BY id'); }
 function wa_token($num) { $t = secret_get('wa_tok_' . (int)$num['id']); return $t !== '' ? $t : secret_get('wa_token'); }
 function wa_digits($n) { return preg_replace('/\D/', '', (string)$n); }
-function wa_unread_total() { return wa_allowed() ? (int)val('SELECT COALESCE(SUM(unread),0) FROM wa_contacts WHERE archived=0') : 0; }
+function wa_unread_total() { return wa_allowed() ? (int)val('SELECT COALESCE(SUM(unread),0) FROM wa_contacts WHERE archived=0' . wa_scope()) : 0; }
+/** The WhatsApp chat (on a number this user may see) with the same phone as a candidate. */
+function wa_contact_for_candidate($cid)
+{
+    if (!function_exists('wa_allowed') || !wa_allowed()) return null;
+    $c = row('SELECT phone, whatsapp FROM candidates WHERE id=?', [$cid]);
+    if (!$c) return null;
+    foreach ([$c['whatsapp'] ?? '', $c['phone'] ?? ''] as $ph) {
+        $d = substr(wa_digits($ph), -9);
+        if (strlen($d) === 9 && ($r = row('SELECT * FROM wa_contacts WHERE archived=0 AND contact LIKE ?' . wa_scope() . ' ORDER BY last_at DESC LIMIT 1', ['%' . $d]))) return $r;
+    }
+    return null;
+}
 
 /** Call the WhatsApp Cloud API. Returns [http code, decoded body or raw string]. */
 function wa_graph($method, $path, $token, $body = null, $multipart = false, $raw = false)
@@ -57,11 +89,16 @@ function wa_contact($numberId, $contact, $name = '')
     return row('SELECT * FROM wa_contacts WHERE id=?', [$id]);
 }
 /** Save one message and update the chat list. */
-function wa_store($num, $contact, array $m)
+function wa_store($num, $contact, array $m, $count = true)
 {
     $m += ['kind' => 'text', 'body' => null, 'status' => null, 'at' => now()];
     $id = ins('wa_chat', $m + ['number_id' => $num['id'], 'contact_id' => $contact['id'], 'created_at' => now(), 'archived' => 0]);
-    $in = $m['direction'] === 'in';
+    $in = $m['direction'] === 'in' && $count;
+    if (!$count) { // older history: keep the newest message as the chat's last one
+        $lastAt = (string)val('SELECT last_at FROM wa_contacts WHERE id=?', [$contact['id']]);
+        if ($lastAt !== '' && $lastAt > $m['at']) return $id;
+        if ($m['direction'] === 'in') q('UPDATE wa_contacts SET last_in=? WHERE id=? AND (last_in IS NULL OR last_in<?)', [$m['at'], $contact['id'], $m['at']]);
+    }
     q('UPDATE wa_contacts SET last_id=?, last_at=?' . ($in ? ', last_in=?, unread=unread+1' : '') . ', archived=0 WHERE id=?', $in ? [$id, $m['at'], $m['at'], $contact['id']] : [$id, $m['at'], $contact['id']]);
     q('UPDATE wa_numbers SET last_at=? WHERE id=?', [$m['at'], $num['id']]);
     return $id;
@@ -115,31 +152,61 @@ function wa_media_file($msg)
     return 'wa/' . $name;
 }
 
-/** Webhook: store incoming messages and delivery ticks for the numbers added here. Returns how many messages were stored. */
+/** Turn one WhatsApp message object into wa_chat fields. */
+function wa_parse_msg(array $m)
+{
+    $type = (string)($m['type'] ?? 'text');
+    $row = ['kind' => $type, 'wa_message_id' => $m['id'] ?? null, 'at' => isset($m['timestamp']) ? date('Y-m-d H:i:s', (int)$m['timestamp']) : now()];
+    if ($type === 'text') $row['body'] = (string)($m['text']['body'] ?? '');
+    elseif (in_array($type, ['image', 'document', 'audio', 'video', 'sticker'], true)) {
+        $md = $m[$type] ?? [];
+        $row += ['media_id' => $md['id'] ?? null, 'media_mime' => $md['mime_type'] ?? null, 'media_name' => $md['filename'] ?? null, 'body' => $md['caption'] ?? null];
+    } elseif ($type === 'location') { $l = $m['location'] ?? []; $row['body'] = trim(($l['name'] ?? '') . ' ' . ($l['address'] ?? '')) . "\nhttps://maps.google.com/?q=" . ($l['latitude'] ?? '') . ',' . ($l['longitude'] ?? ''); }
+    elseif ($type === 'button') $row['body'] = (string)($m['button']['text'] ?? '');
+    elseif ($type === 'interactive') $row['body'] = (string)($m['interactive']['button_reply']['title'] ?? ($m['interactive']['list_reply']['title'] ?? ''));
+    elseif ($type === 'reaction') $row['body'] = 'Reacted ' . ($m['reaction']['emoji'] ?? '');
+    elseif ($type === 'contacts') $row['body'] = 'Contact card: ' . ($m['contacts'][0]['name']['formatted_name'] ?? '') . ' ' . ($m['contacts'][0]['phones'][0]['phone'] ?? '');
+    else $row['body'] = '[' . $type . ' message — open WhatsApp on the phone to see it]';
+    return $row;
+}
+
+/**
+ * Webhook: store messages and delivery ticks for the numbers added here. Returns how many messages were stored.
+ * messages = received; message_echoes = sent from the WhatsApp Business app on the phone (coexistence);
+ * history = older chats shared once when a phone number is connected with coexistence.
+ */
 function wa_webhook_value(array $v)
 {
     $pnid = (string)($v['metadata']['phone_number_id'] ?? '');
     $num = $pnid !== '' ? row('SELECT * FROM wa_numbers WHERE phone_number_id=? AND archived=0', [$pnid]) : null;
     if (!$num) return 0;
     $names = []; foreach ($v['contacts'] ?? [] as $c) $names[$c['wa_id'] ?? ''] = (string)($c['profile']['name'] ?? '');
+    $seen = function ($id) { return $id && val('SELECT id FROM wa_chat WHERE wa_message_id=?', [$id]); };
     $n = 0;
     foreach ($v['messages'] ?? [] as $m) {
-        if (!empty($m['id']) && val('SELECT id FROM wa_chat WHERE wa_message_id=?', [$m['id']])) continue;
-        $from = (string)($m['from'] ?? ''); if ($from === '') continue;
-        $type = (string)($m['type'] ?? 'text');
-        $row = ['direction' => 'in', 'kind' => $type, 'wa_message_id' => $m['id'] ?? null, 'at' => isset($m['timestamp']) ? date('Y-m-d H:i:s', (int)$m['timestamp']) : now()];
-        if ($type === 'text') $row['body'] = (string)($m['text']['body'] ?? '');
-        elseif (in_array($type, ['image', 'document', 'audio', 'video', 'sticker'], true)) {
-            $md = $m[$type] ?? [];
-            $row += ['media_id' => $md['id'] ?? null, 'media_mime' => $md['mime_type'] ?? null, 'media_name' => $md['filename'] ?? null, 'body' => $md['caption'] ?? null];
-        } elseif ($type === 'location') { $l = $m['location'] ?? []; $row['body'] = trim(($l['name'] ?? '') . ' ' . ($l['address'] ?? '')) . "\nhttps://maps.google.com/?q=" . ($l['latitude'] ?? '') . ',' . ($l['longitude'] ?? ''); }
-        elseif ($type === 'button') $row['body'] = (string)($m['button']['text'] ?? '');
-        elseif ($type === 'interactive') $row['body'] = (string)($m['interactive']['button_reply']['title'] ?? ($m['interactive']['list_reply']['title'] ?? ''));
-        elseif ($type === 'reaction') $row['body'] = 'Reacted ' . ($m['reaction']['emoji'] ?? '');
-        elseif ($type === 'contacts') $row['body'] = 'Contact card: ' . ($m['contacts'][0]['name']['formatted_name'] ?? '') . ' ' . ($m['contacts'][0]['phones'][0]['phone'] ?? '');
-        else $row['body'] = '[' . $type . ' message — open WhatsApp on the phone to see it]';
-        wa_store($num, wa_contact($num['id'], $from, $names[$from] ?? ''), $row);
+        $from = (string)($m['from'] ?? '');
+        if ($from === '' || $seen($m['id'] ?? null)) continue;
+        wa_store($num, wa_contact($num['id'], $from, $names[$from] ?? ''), ['direction' => 'in'] + wa_parse_msg($m));
         $n++;
+    }
+    foreach ($v['message_echoes'] ?? [] as $m) {
+        $to = (string)($m['to'] ?? '');
+        if ($to === '' || $seen($m['id'] ?? null)) continue;
+        wa_store($num, wa_contact($num['id'], $to), ['direction' => 'out', 'status' => 'sent', 'via' => 'phone'] + wa_parse_msg($m));
+        $n++;
+    }
+    foreach ($v['history'] ?? [] as $h) foreach ($h['threads'] ?? [] as $t) {
+        $cust = wa_digits($t['id'] ?? ''); if ($cust === '') continue;
+        $contact = wa_contact($num['id'], $cust);
+        $msgs = $t['messages'] ?? [];
+        usort($msgs, function ($a, $b) { return (int)($a['timestamp'] ?? 0) <=> (int)($b['timestamp'] ?? 0); });
+        foreach ($msgs as $m) {
+            if ($seen($m['id'] ?? null)) continue;
+            $in = wa_digits($m['from'] ?? '') === $cust;
+            $st = strtolower((string)($m['history_context']['status'] ?? ''));
+            wa_store($num, $contact, ['direction' => $in ? 'in' : 'out', 'status' => $in ? null : (in_array($st, ['read', 'delivered', 'sent'], true) ? $st : 'sent'), 'via' => $in ? null : 'phone'] + wa_parse_msg($m), false);
+            $n++;
+        }
     }
     foreach ($v['statuses'] ?? [] as $s) {
         if (empty($s['id'])) continue;
@@ -177,7 +244,7 @@ function wa_candidate($contact)
 function wa_list_html($numFilter, $q, $open)
 {
     $nums = []; foreach (wa_numbers(false) as $n) $nums[$n['id']] = $n;
-    $sql = 'SELECT * FROM wa_contacts WHERE archived=0 AND last_id IS NOT NULL'; $p = [];
+    $sql = 'SELECT * FROM wa_contacts WHERE archived=0 AND last_id IS NOT NULL' . wa_scope(); $p = [];
     if ($numFilter) { $sql .= ' AND number_id=?'; $p[] = $numFilter; }
     if ($q !== '') { $sql .= ' AND (name LIKE ? OR contact LIKE ?)'; $p[] = '%' . $q . '%'; $p[] = '%' . (wa_digits($q) !== '' ? wa_digits($q) : $q) . '%'; }
     $list = rows($sql . ' ORDER BY last_at DESC LIMIT 300', $p);
@@ -220,7 +287,7 @@ function wa_thread_html($contact)
             elseif ($m['kind'] === 'video') $media = '<video controls preload="none" src="' . $src . '"></video>';
             else $media = '<a class="wa-doc" href="' . $src . '" target="_blank" rel="noopener">' . icon('file-text', 22) . '<span>' . e($m['media_name'] ?: 'Document') . '</span></a>';
         }
-        $who = $m['direction'] === 'out' && $m['sent_by'] ? '<small class="wa-by">' . e(user_name($m['sent_by'])) . '</small>' : '';
+        $who = $m['direction'] !== 'out' ? '' : ($m['sent_by'] ? '<small class="wa-by">' . e(user_name($m['sent_by'])) . '</small>' : ($m['via'] === 'phone' ? '<small class="wa-by phone">' . icon('phone', 11) . ' Sent from the phone</small>' : ''));
         $h .= '<div class="wa-msg ' . ($m['direction'] === 'out' ? 'out' : 'in') . ($m['status'] === 'failed' ? ' failed' : '') . '">' . $who . $media
             . ($m['body'] !== null && $m['body'] !== '' ? '<div class="wa-txt">' . (function_exists('chat_linkify') ? chat_linkify($m['body']) : nl2br(e($m['body']))) . '</div>' : '')
             . '<span class="wa-meta">' . e(substr($m['at'], 11, 5)) . ($m['direction'] === 'out' ? ' ' . wa_ticks($m['status']) : '') . '</span>'
@@ -231,3 +298,7 @@ function wa_thread_html($contact)
 
 mod('wainbox', ['label' => 'WhatsApp Inbox', 'icon' => 'whatsapp', 'area' => 'Control', 'page' => 'wainbox.php', 'order' => 0, 'menu' => true,
     'desc' => 'All business WhatsApp numbers in one inbox for the Super Admins.']);
+// Teams (Deployment, Reception, or any role the admin ticks) see the WhatsApp chats of the "Candidate chats" numbers.
+// Open = read the chats; Add = reply from the system.
+mod('wacand', ['label' => 'WhatsApp Chats', 'icon' => 'whatsapp', 'area' => 'Inside Hiring', 'page' => 'wainbox.php', 'order' => 60, 'menu' => true,
+    'desc' => 'WhatsApp conversations with candidates on the company Deployment number (read; Add = reply).']);

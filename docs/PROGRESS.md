@@ -2,7 +2,7 @@
 
 Read this first in every new session. Update it at the end of every piece of work.
 
-## Current version: 1.20.0 (8 Dec 2026)
+## Current version: 1.21.0 (9 Dec 2026)
 
 ### First message to paste in a new session
 > Read CLAUDE.md and docs/PROGRESS.md fully, then continue the work. Talk to me in Roman Urdu.
@@ -340,6 +340,18 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
   `webhook.php` routes by `metadata.phone_number_id` (`wa_webhook_value()`), still feeds the old staff enquiry inbox when
   `wa_enabled`. Graph base URL setting `wa_graph_base` (default v21.0) lets tests use a local mock. Module key `wainbox` is
   in `SUPER_ONLY` and `SIMPLE_ALWAYS`. Tests: 49/49 (mock Graph server) + old suites + crawls — SQLite and MariaDB.
+- **Candidate WhatsApp chats for teams (v1.21.0).** A WhatsApp number can be marked **Candidate chats** (`wa_numbers.shared`,
+  e.g. the company Deployment number). Module `wacand` ("WhatsApp Chats", Inside Hiring; Open = read, Add = reply) shows only
+  those numbers in the same inbox (`wa_full()` = Super Admin all numbers + setup; `wa_allowed()`, `wa_can_reply()`,
+  `wa_num_ids()/wa_scope()/wa_sees_number()` scope list, thread, live refresh, send, media, `file.php`, poll badge).
+  Defaults (upgrade_v23): Deployment read + reply, Reception read. **Admin → Team access** tab: per role switches for
+  see WhatsApp chats / reply / Open File Data enter files (`register` add) / edit files (`register` edit); audited
+  (`team-access`). Webhook also stores `message_echoes` (replies typed on the phone's WhatsApp Business app with
+  coexistence → `via='phone'`, shown "Sent from the phone") and `history` (older chats on connect, no unread).
+  Candidate chat page (`chat.php`) shows a "WhatsApp chat" button with unread count when the candidate's phone has a
+  WhatsApp conversation (`wa_contact_for_candidate()`); the WhatsApp thread links back to "Portal chat" and the
+  candidate. Cost: receiving + replies within 24 h are free (Meta); only business-started templates are paid.
+  Tests: t_wa2 32/32 + t_wa 49/49 + old suites — SQLite and MariaDB.
 
 ### Not done yet / ideas for next sessions
 - Calls on very strict networks need a TURN server (Admin → Chat features); without it a few networks cannot connect.
@@ -352,6 +364,7 @@ Everything below is built, on `main`, and tested on **SQLite and MySQL (MariaDB 
 - Demo-data cleanup tool (live installs start empty, so only needed for old demo databases).
 
 ## Change log
+- 2026-12-09 · v1.21.0 · Candidate WhatsApp chats for Deployment/Reception (admin chooses teams in Admin → Team access), phone-app replies and history synced, Open File Data entry switch per team.
 - 2026-12-08 · v1.20.0 · WhatsApp Inbox for the Super Admins: all business numbers in one WhatsApp-Web-style screen (official Cloud API, permanent connection), top-bar button, setup guide.
 - 2026-12-07 · v1.19.1 · Ring staff only in the top bar (owner's request): removed from the dashboard and the Admin Control Centre tab.
 - 2026-12-07 · v1.19.0 · Voice/video calls inside the candidate chat, chat features on/off by admin, larger chat, Ring staff for both Super Admins.

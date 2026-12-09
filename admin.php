@@ -158,6 +158,30 @@ if (is_post()) {
         }
         redirect('admin.php?t=office');
     }
+    if ($t === 'access') {
+        // per role: WhatsApp candidate chats (read / reply) and Open File Data entry (add / edit)
+        $chg = [];
+        foreach (rows('SELECT * FROM roles WHERE is_super=0') as $r) {
+            $m = json_decode($r['modules'], true) ?: []; $a = json_decode($r['actions'], true) ?: [];
+            $oldM = $m; $oldA = $a;
+            $x = $_POST['acc'][$r['id']] ?? [];
+            $waSee = !empty($x['wa_see']) || !empty($x['wa_reply']);
+            $m = array_values(array_diff($m, ['wacand'])); if ($waSee) $m[] = 'wacand';
+            $a['wacand'] = !empty($x['wa_reply']) ? ['add'] : [];
+            $reg = array_values(array_diff($a['register'] ?? [], ['add', 'edit']));
+            if (!empty($x['reg_add'])) $reg[] = 'add';
+            if (!empty($x['reg_edit'])) $reg[] = 'edit';
+            if (($reg || !empty($x['reg_add'])) && !in_array('register', $m, true)) $m[] = 'register';
+            $a['register'] = $reg;
+            if ($oldM != $m || ($oldA['wacand'] ?? []) != $a['wacand'] || ($oldA['register'] ?? []) != $a['register']) {
+                upd('roles', $r['id'], ['modules' => json_encode(array_values($m)), 'actions' => json_encode((object)$a)]);
+                $chg[$r['name']] = ['whatsapp' => $waSee ? (!empty($x['wa_reply']) ? 'read + reply' : 'read') : 'off', 'file entry' => implode('+', $reg) ?: 'off'];
+            }
+        }
+        if ($chg) audit('team-access', 'roles', null, null, $chg);
+        flash($chg ? 'Team access saved: ' . e(implode(', ', array_keys($chg))) . '. It applies straight away.' : 'Nothing changed.');
+        redirect('admin.php?t=access');
+    }
     if ($t === 'chatfeat') {
         $old = setting('chat_features', '');
         $new = [];
@@ -191,8 +215,8 @@ if (is_post()) {
 
 page_start('Admin Control Centre', 'admin');
 page_head('Admin Control Centre', 'settings', 'Configure lists, custom fields, archive and restore, roles, settings and backups — no developer needed.');
-$tabs = ['owner' => 'Owner view', 'travel' => 'Travel invoice', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'chat' => 'Chat access', 'chatfeat' => 'Chat features', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
-$tabIcons = ['ring' => 'bell', 'chatfeat' => 'phone', 'owner' => 'star', 'travel' => 'plane', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
+$tabs = ['owner' => 'Owner view', 'travel' => 'Travel invoice', 'options' => 'Custom options', 'office' => 'Office network', 'privacy' => 'Team privacy', 'fields' => 'Custom fields', 'archive' => 'Archive & restore', 'access' => 'Team access', 'chat' => 'Chat access', 'chatfeat' => 'Chat features', 'sounds' => 'Notification sounds', 'roles' => 'Roles & permissions', 'settings' => 'System settings', 'backup' => 'Backup & health'];
+$tabIcons = ['access' => 'users', 'ring' => 'bell', 'chatfeat' => 'phone', 'owner' => 'star', 'travel' => 'plane', 'options' => 'list', 'office' => 'wifi', 'privacy' => 'eye', 'fields' => 'edit', 'archive' => 'archive', 'chat' => 'lock', 'sounds' => 'volume', 'roles' => 'shield', 'settings' => 'settings', 'backup' => 'download'];
 echo '<nav class="tabs pro">';
 foreach ($tabs as $k => $l) echo '<a class="' . ($k === $t ? 'on' : '') . '" href="' . ($k === 'roles' ? 'staff.php?t=roles' : ($k === 'settings' ? 'settings.php' : '?t=' . $k)) . '">' . icon($tabIcons[$k] ?? 'grid', 16) . '<span>' . e($l) . '</span></a>';
 echo '</nav>';
@@ -394,6 +418,28 @@ if ($t === 'office') {
     foreach (['' => ['Standard (recommended)', $_SERVER['REMOTE_ADDR'] ?? ''], 'HTTP_CF_CONNECTING_IP' => ['Cloudflare', $_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''], 'HTTP_X_FORWARDED_FOR' => ['X-Forwarded-For', $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''], 'HTTP_X_REAL_IP' => ['X-Real-IP', $_SERVER['HTTP_X_REAL_IP'] ?? '']] as $k => $v)
         echo '<label class="check"><input type="radio" name="ip_header" value="' . $k . '"' . ($hdr === $k ? ' checked' : '') . '> ' . e($v[0]) . ' — <span class="ref">' . e($v[1] ?: 'not sent') . '</span></label>';
     echo '</div><div class="form-actions"><button class="btn ghost">Save</button></div></form></details>';
+}
+if ($t === 'access') {
+    $roles = rows('SELECT * FROM roles WHERE is_super=0 ORDER BY name');
+    $shared = rows('SELECT name, phone FROM wa_numbers WHERE archived=0 AND active=1 AND shared=1');
+    echo '<form method="post" action="?t=access">' . csrf_field() . '<div class="card"><div class="card-h"><h3>' . icon('users', 17) . ' Team access</h3><span class="muted small">Switch on or off for each team. Super Admins always have everything.</span></div>'
+        . '<div class="table-wrap"><table class="table acc-table"><thead><tr><th>Team (role)</th><th class="c">' . icon('whatsapp', 14) . ' See candidate WhatsApp chats</th><th class="c">' . icon('send', 14) . ' Reply on WhatsApp</th><th class="c">' . icon('archive', 14) . ' Open File Data — enter files</th><th class="c">' . icon('edit', 14) . ' Open File Data — edit files</th></tr></thead><tbody>';
+    foreach ($roles as $r) {
+        $m = json_decode($r['modules'], true) ?: []; $a = json_decode($r['actions'], true) ?: [];
+        $n = (int)val('SELECT COUNT(*) FROM users WHERE role_id=? AND active=1', [$r['id']]);
+        $sw = function ($k, $on) use ($r) { return '<td class="c"><label class="switch"><input type="checkbox" name="acc[' . (int)$r['id'] . '][' . $k . ']" value="1"' . ($on ? ' checked' : '') . '><i></i></label></td>'; };
+        echo '<tr><td><b>' . e($r['name']) . '</b><br><small class="muted">' . $n . ' staff</small></td>'
+            . $sw('wa_see', in_array('wacand', $m, true)) . $sw('wa_reply', in_array('wacand', $m, true) && in_array('add', $a['wacand'] ?? [], true))
+            . $sw('reg_add', in_array('add', $a['register'] ?? [], true)) . $sw('reg_edit', in_array('edit', $a['register'] ?? [], true)) . '</tr>';
+    }
+    echo '</tbody></table></div><div class="form-actions"><button class="btn">' . icon('check', 16) . ' Save team access</button></div></div></form>';
+    echo '<div class="grid g2"><div class="card"><div class="card-h"><h3>' . icon('whatsapp', 17) . ' How candidate WhatsApp chats work</h3></div><ol class="acc-steps">'
+        . '<li>The deployment team talks to candidates from <b>one company WhatsApp number</b> (for example "Deployment"), not from personal numbers.</li>'
+        . '<li>The Super Admin connects that number once in <a href="wainbox.php?v=setup">WhatsApp Inbox → Connect numbers</a> and ticks <b>Candidate chats</b>.</li>'
+        . '<li>Every message — received, typed in the system, or typed on the phone\'s WhatsApp Business app — appears in <b>WhatsApp Chats</b> for the teams switched on above, and on the candidate\'s chat page.</li>'
+        . '<li>Teams with <b>Reply</b> can answer from the system; the others can only read. Every reply is saved with the staff name.</li></ol>'
+        . '<p class="small muted">' . ($shared ? 'Shared now: ' . e(implode(', ', array_map(function ($x) { return $x['name'] . ($x['phone'] ? ' (' . $x['phone'] . ')' : ''); }, $shared))) . '.' : '<b>No number is marked "Candidate chats" yet.</b>') . '</p></div>'
+        . '<div class="card"><div class="card-h"><h3>' . icon('archive', 17) . ' Open File Data entry</h3></div><p>Teams with <b>enter files</b> see the <b>Previous data entry</b> and <b>Import Excel sheet</b> buttons in <a href="register.php">Open File Data</a> and use the same format as Reception. <b>Edit files</b> lets them correct those entries. Amounts stay hidden unless the person is ticked in <a href="admin.php?t=privacy">Team privacy</a>.</p><p class="small muted">Finer settings for every module are in <a href="staff.php?t=roles">Roles &amp; permissions</a>.</p></div></div>';
 }
 if ($t === 'chatfeat') {
     $F = chat_features(); $turn = json_decode((string)setting('call_turn', ''), true) ?: [];

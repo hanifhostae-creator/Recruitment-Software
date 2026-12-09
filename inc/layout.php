@@ -117,7 +117,7 @@ function page_start($title, $active = null, $showFlash = true)
     // sidebar
     echo '<aside class="side" id="side"><a class="brand" href="index.php"><img src="assets/img/rh-mark.png" alt=""><span><b>RH Management</b><small>Business Management System</small></span></a><nav class="nav">';
     $by = [];
-    foreach ($GLOBALS['MODS'] as $k => $m) if ($m['menu'] && can($k) && ($k !== 'chat' || (function_exists('chat_menu_visible') && chat_menu_visible()))) $by[$m['area']][] = $m;
+    foreach ($GLOBALS['MODS'] as $k => $m) if ($m['menu'] && can($k) && ($k !== 'wacand' || !is_super()) && ($k !== 'wainbox' || is_super()) && ($k !== 'chat' || (function_exists('chat_menu_visible') && chat_menu_visible()))) $by[$m['area']][] = $m;
     foreach (AREAS as $area) {
         if (empty($by[$area])) continue;
         usort($by[$area], function ($a, $b) { return $a['order'] <=> $b['order']; });
@@ -142,7 +142,7 @@ function page_start($title, $active = null, $showFlash = true)
         else echo '<span class="att-done">' . icon('check-circle', 15) . ' ' . e(substr($att['check_in'], 11, 5)) . '–' . e(substr($att['check_out'], 11, 5)) . '</span>' . (att_testing() && $okNet ? '<button class="btn ghost sm" name="_att" value="in" title="Testing mode is on">' . icon('refresh', 14) . '<span> Check in again</span></button>' : '');
         echo '</form>';
         }
-        if (function_exists('wa_allowed') && wa_allowed()) { $wu = wa_unread_total(); echo '<a class="btn sm wa wa-top" href="wainbox.php" title="WhatsApp Inbox — all business numbers">' . icon('whatsapp', 16) . '<span> WhatsApp</span><em data-wa-top' . ($wu ? '' : ' hidden') . '>' . ($wu > 99 ? '99+' : $wu) . '</em></a>'; }
+        if (function_exists('wa_allowed') && wa_allowed()) { $wu = wa_unread_total(); echo '<a class="btn sm wa wa-top" href="wainbox.php" title="' . (wa_full() ? 'WhatsApp Inbox — all business numbers' : 'WhatsApp chats with candidates') . '">' . icon('whatsapp', 16) . '<span> WhatsApp</span><em data-wa-top' . ($wu ? '' : ' hidden') . '>' . ($wu > 99 ? '99+' : $wu) . '</em></a>'; }
         if (is_super() && function_exists('ring_staff_panel') && can('office')) {
             $here = basename($_SERVER['SCRIPT_NAME']) . (!empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : '');
             echo '<details class="ring-top"><summary class="btn gold sm" title="Ring a staff member to your office">' . icon('bell', 15) . '<span> Ring staff</span></summary><div class="ring-pop">' . ring_staff_panel($here, true) . '</div></details>';
